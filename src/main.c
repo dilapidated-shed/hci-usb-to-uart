@@ -188,6 +188,8 @@ void parse_config_descriptor(uint8_t dev_addr, tusb_desc_configuration_t const* 
 {
     uint8_t const* desc_end = ((uint8_t const*) desc_cfg) + tu_le16toh(desc_cfg->wTotalLength);
     uint8_t const* p_desc   = tu_desc_next(desc_cfg);
+    uint8_t interface_number = 0xff;
+    uint8_t alternate_setting = 0xff;
 
     printf("  Configuration Descriptor:\n");
     printf("  - bNumInterfaces: %u\n", desc_cfg->bNumInterfaces);
@@ -201,8 +203,11 @@ void parse_config_descriptor(uint8_t dev_addr, tusb_desc_configuration_t const* 
         switch (descriptor_type){
             case TUSB_DESC_INTERFACE:
                 tusb_desc_interface_t const * interface_descriptor = (tusb_desc_interface_t const *) p_desc;
+                interface_number = interface_descriptor->bInterfaceNumber;
+                alternate_setting = interface_descriptor->bAlternateSetting;
                 printf("  - Interface Descriptor:\n");
-                printf("    - bInterfaceNumber %u\n",    interface_descriptor->bInterfaceNumber);
+                printf("    - bInterfaceNumber %u\n",    interface_number);
+                printf("    - bAlternateSetting %u\n",   alternate_setting);
                 printf("    - bNumEndpoints %u\n",       interface_descriptor->bNumEndpoints);
                 printf("    - iInterface       %u     ", interface_descriptor->iInterface);
                 if ((interface_descriptor->iInterface != 0 ) &&
@@ -214,6 +219,7 @@ void parse_config_descriptor(uint8_t dev_addr, tusb_desc_configuration_t const* 
             case TUSB_DESC_ENDPOINT:
                 tusb_desc_endpoint_t const * endpoint_descriptor = (tusb_desc_endpoint_t const *) p_desc;
                 printf("    - Endpoint  Descriptor:\n");
+                printf("       - interface %u, alternate setting %u\n", interface_number, alternate_setting);
                 printf("       - bEndpointAddress %02x\n", endpoint_descriptor->bEndpointAddress);
                 printf("       - bmAttributes xfer %u\n", endpoint_descriptor->bmAttributes.xfer);
                 printf("       - bmAttributes sync %u\n", endpoint_descriptor->bmAttributes.sync);
@@ -231,7 +237,8 @@ void parse_config_descriptor(uint8_t dev_addr, tusb_desc_configuration_t const* 
 void find_bluetooth_endpoints(uint8_t dev_addr, tusb_desc_configuration_t const* desc_cfg) {
     printf("\nBTstack: find Bluetooth Endpoints\n");
 
-    uint8_t iInterface;
+    uint8_t interface_number = 0xff;
+    uint8_t alternate_setting = 0xff;
 
     uint8_t const* desc_end = ((uint8_t const*) desc_cfg) + tu_le16toh(desc_cfg->wTotalLength);
     uint8_t const* p_desc   = tu_desc_next(desc_cfg);
@@ -243,12 +250,14 @@ void find_bluetooth_endpoints(uint8_t dev_addr, tusb_desc_configuration_t const*
         switch (descriptor_type){
             case TUSB_DESC_INTERFACE:
                 tusb_desc_interface_t const * interface_descriptor = (tusb_desc_interface_t const *) p_desc;
-                iInterface = interface_descriptor->iInterface;
+                interface_number = interface_descriptor->bInterfaceNumber;
+                alternate_setting = interface_descriptor->bAlternateSetting;
                 break;
             case TUSB_DESC_ENDPOINT:
                 tusb_desc_endpoint_t const * endpoint_descriptor = (tusb_desc_endpoint_t const *) p_desc;
-                printf("Interface %u, Endpoint Address 0x%02x, attributes.xfer 0x%02x\n",
-                    iInterface, endpoint_descriptor->bEndpointAddress, endpoint_descriptor->bmAttributes.xfer);
+                printf("Interface %u, alternate setting %u, Endpoint Address 0x%02x, attributes.xfer 0x%02x\n",
+                    interface_number, alternate_setting, endpoint_descriptor->bEndpointAddress,
+                    endpoint_descriptor->bmAttributes.xfer);
 
                 // type interrupt, direction incoming
                 if  (((endpoint_descriptor->bEndpointAddress & TUSB_DIR_IN_MASK) == TUSB_DIR_IN_MASK)
