@@ -154,13 +154,26 @@ void print_device_descriptor(tuh_xfer_t* xfer)
 
     printf("  bNumConfigurations  %u\r\n"     , desc_device.bNumConfigurations);
 
-    // Get configuration descriptor with sync API
-    if (XFER_RESULT_SUCCESS == tuh_descriptor_get_configuration_sync(daddr, 0, temp_buf, sizeof(temp_buf)))
+    // Get the fixed-size header first; wTotalLength gives the full descriptor size.
+    tusb_desc_configuration_t config_header;
+    if (XFER_RESULT_SUCCESS != tuh_descriptor_get_configuration_sync(daddr, 0,
+                                                                      &config_header, sizeof(config_header)))
     {
-        // Dump Configuration
-        parse_config_descriptor(daddr, (tusb_desc_configuration_t*) temp_buf);
+        printf("Failed to get configuration descriptor header\r\n");
+        return;
+    }
 
-        // now, find our endpoints
+    uint16_t const config_length = tu_le16toh(config_header.wTotalLength);
+    if ((config_length < sizeof(config_header)) || (config_length > sizeof(temp_buf)))
+    {
+        printf("Configuration descriptor is %u bytes; buffer holds %u bytes\r\n",
+               config_length, (unsigned) sizeof(temp_buf));
+        return;
+    }
+
+    // Fetch only the validated full descriptor length.
+    if (XFER_RESULT_SUCCESS == tuh_descriptor_get_configuration_sync(daddr, 0, temp_buf, config_length))
+    {
         find_bluetooth_endpoints(daddr, (tusb_desc_configuration_t*) temp_buf);
     }
 }
