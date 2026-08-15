@@ -108,6 +108,12 @@
 // 1 hub typically has 4 ports
 #define CFG_TUH_DEVICE_MAX          (3*CFG_TUH_HUB + 1)
 
+// Enable completion callbacks used by the raw endpoint-transfer API.
+#define CFG_TUH_API_EDPT_XFER       1
+
+ // Max endpoint per device
+#define CFG_TUH_ENDPOINT_MAX        8
+
 #ifdef __cplusplus
  }
 #endif
