@@ -43,15 +43,32 @@ tusb_desc_device_t desc_device;
 uint8_t buf_pool[BUF_COUNT][64];
 uint8_t buf_owner[BUF_COUNT] = { 0 }; // device address that owns buffer
 
+// endpoint addresses
+typedef struct {
+    // endpoint addresses
+    uint8_t event_in_addr;
+    uint8_t acl_in_addr;
+    uint8_t acl_out_addr;
+    uint8_t sco_in_addr;
+    uint8_t sco_out_addr;
+    // endpoint descriptors
+    tusb_desc_endpoint_t event_in_desc_ep;
+    tusb_desc_endpoint_t acl_in_desc_ep;
+    tusb_desc_endpoint_t acl_out_desc_ep;
+} usb_bluetooth_device_t;
+
+static usb_bluetooth_device_t usb_bluetooth_device;
+
 //--------------------------------------------------------------------+
 // MACRO CONSTANT TYPEDEF PROTYPES
 //--------------------------------------------------------------------+
 void led_blinking_task(void);
 
 static void print_utf16(uint16_t *temp_buf, size_t buf_len);
-void print_device_descriptor(tuh_xfer_t* xfer);
+void handle_device_descriptor(tuh_xfer_t* xfer);
 void parse_config_descriptor(uint8_t dev_addr, tusb_desc_configuration_t const* desc_cfg);
-void find_bluetooth_endpoints(uint8_t dev_addr, tusb_desc_configuration_t const* desc_cfg);
+
+void find_bluetooth_endpoints(uint8_t dev_addr, tusb_desc_configuration_t const* desc_cfg, usb_bluetooth_device_t* usb_bluetooth_device);
 
 uint8_t* get_hid_buf(uint8_t daddr);
 void free_hid_buf(uint8_t daddr);
@@ -91,7 +108,7 @@ void tuh_mount_cb (uint8_t daddr)
 
     // Get Device Descriptor
     // TODO: invoking control transfer now has issue with mounting hub with multiple devices attached, fix later
-    tuh_descriptor_get_device(daddr, &desc_device, 18, print_device_descriptor, 0);
+    tuh_descriptor_get_device(daddr, &desc_device, 18, handle_device_descriptor, 0);
 }
 
 /// Invoked when device is unmounted (bus reset/unplugged)
@@ -105,7 +122,14 @@ void tuh_umount_cb(uint8_t daddr)
 // Device Descriptor
 //--------------------------------------------------------------------+
 
-void print_device_descriptor(tuh_xfer_t* xfer)
+static bool bluetooth_device_usable(const usb_bluetooth_device_t * bluetooth_device) {
+    if (bluetooth_device->event_in_addr == 0x00) return false;
+    if (bluetooth_device->acl_in_addr == 0x00) return false;
+    if (bluetooth_device->acl_out_addr == 0x00) return false;
+    return true;
+}
+
+void handle_device_descriptor(tuh_xfer_t* xfer)
 {
     if ( XFER_RESULT_SUCCESS != xfer->result )
     {
@@ -154,6 +178,8 @@ void print_device_descriptor(tuh_xfer_t* xfer)
 
     printf("  bNumConfigurations  %u\r\n"     , desc_device.bNumConfigurations);
 
+    // Get Configuration Descriptor (sync)
+
     // Get the fixed-size header first; wTotalLength gives the full descriptor size.
     tusb_desc_configuration_t config_header;
     if (XFER_RESULT_SUCCESS != tuh_descriptor_get_configuration_sync(daddr, 0,
@@ -172,9 +198,89 @@ void print_device_descriptor(tuh_xfer_t* xfer)
     }
 
     // Fetch only the validated full descriptor length.
-    if (XFER_RESULT_SUCCESS == tuh_descriptor_get_configuration_sync(daddr, 0, temp_buf, config_length))
+    if (XFER_RESULT_SUCCESS != tuh_descriptor_get_configuration_sync(daddr, 0, temp_buf, config_length)) {
+        printf("Failed to get configuration descriptor\r\n");
+        return;
+    }
+
+    // Detect Bluetooth Endpoints
+    find_bluetooth_endpoints(daddr, (tusb_desc_configuration_t*) temp_buf, &usb_bluetooth_device);
+    if (bluetooth_device_usable(&usb_bluetooth_device) == false) {
+        printf("Failed to identify Bluetooth endpoints\r\n");
+        return;
+    }
+
+    // open endpoints
+    if ( ! tuh_edpt_open(daddr, &usb_bluetooth_device.event_in_desc_ep) ) {
+        printf("Failed to open event endpoint\r\n");
+        return;
+    }
+    if ( ! tuh_edpt_open(daddr, &usb_bluetooth_device.acl_in_desc_ep) ) {
+        printf("Failed to open acl in endpoint\r\n");
+        return;
+    }
+    if ( ! tuh_edpt_open(daddr, &usb_bluetooth_device.acl_out_desc_ep) ) {
+        printf("Failed to open acl out endpoint\r\n");
+        return;
+    }
+
+    // send HCI reset
+    const uint8_t hci_reset_buffer[] = { 0x03, 0x0c, 0x00 };
+
+    tusb_control_request_t const request = {
+        .bmRequestType_bit = {
+            .recipient = TUSB_REQ_RCPT_INTERFACE,
+            .type      = TUSB_REQ_TYPE_CLASS,
+            .direction = TUSB_DIR_OUT
+          },
+          .bRequest = 0,
+          .wValue   = 0,
+          .wIndex   = 0,
+          .wLength  = sizeof(hci_reset_buffer)
+        };
+
+    tuh_xfer_t hci_reset_xfer =
     {
-        find_bluetooth_endpoints(daddr, (tusb_desc_configuration_t*) temp_buf);
+        .daddr       = daddr,
+        .ep_addr     = 0,   // control endpoint
+        .setup       = &request,
+        .buffer      = (uint8_t*) hci_reset_buffer,
+        .complete_cb = NULL,
+        .user_data   = 0,
+};
+
+    // submit transfer for this EP
+    (void) tuh_control_xfer(&hci_reset_xfer);
+
+    while (true) {
+        // setup transfer for HCI Command Complete Event
+        uint8_t hci_event_buffer[64];
+        tuh_xfer_t hci_command_complete_xfer = {
+            .daddr = daddr,
+            .buflen = sizeof(hci_event_buffer),
+            .buffer = hci_event_buffer,
+            .complete_cb = NULL,
+            .user_data = 0,
+        };
+        hci_command_complete_xfer.ep_addr = usb_bluetooth_device.event_in_addr;
+
+        // submit transfer for this EP
+        tuh_edpt_xfer(&hci_command_complete_xfer);
+
+        if (hci_command_complete_xfer.result == XFER_RESULT_SUCCESS) {
+            if (hci_command_complete_xfer.actual_len > 0) {
+                printf("[dev %u: ep %02x] HCI Event:", hci_command_complete_xfer.daddr, hci_command_complete_xfer.ep_addr);
+                for (uint32_t i = 0; i < hci_command_complete_xfer.actual_len; i++) {
+                    if (i % 16 == 0) {
+                        printf("\r\n  ");
+                    }
+                    printf("%02X ", hci_event_buffer[i]);
+                }
+                printf("\r\n");
+            }
+        } else {
+            printf("Transfer failed, result %x\r\n", hci_command_complete_xfer.result);
+        }
     }
 }
 
@@ -234,8 +340,11 @@ void parse_config_descriptor(uint8_t dev_addr, tusb_desc_configuration_t const* 
 }
 
 
-void find_bluetooth_endpoints(uint8_t dev_addr, tusb_desc_configuration_t const* desc_cfg) {
-    printf("\nBTstack: find Bluetooth Endpoints\n");
+void find_bluetooth_endpoints(uint8_t dev_addr, tusb_desc_configuration_t const* desc_cfg, usb_bluetooth_device_t * bluetooth_device) {
+    printf("BTstack: find Bluetooth Endpoints\n");
+
+    // reset info
+    memset(bluetooth_device, 0, sizeof(usb_bluetooth_device));
 
     uint8_t interface_number = 0xff;
     uint8_t alternate_setting = 0xff;
@@ -255,23 +364,32 @@ void find_bluetooth_endpoints(uint8_t dev_addr, tusb_desc_configuration_t const*
                 break;
             case TUSB_DESC_ENDPOINT:
                 tusb_desc_endpoint_t const * endpoint_descriptor = (tusb_desc_endpoint_t const *) p_desc;
-                printf("Interface %u, alternate setting %u, Endpoint Address 0x%02x, attributes.xfer 0x%02x\n",
-                    interface_number, alternate_setting, endpoint_descriptor->bEndpointAddress,
+                printf("Interface #%u, alternate #%u, address 0x%02x, max packet size %2u, attributes.xfer 0x%02x\n",
+                    interface_number,
+                    alternate_setting,
+                    endpoint_descriptor->bEndpointAddress,
+                    endpoint_descriptor->wMaxPacketSize,
                     endpoint_descriptor->bmAttributes.xfer);
 
                 // type interrupt, direction incoming
                 if  (((endpoint_descriptor->bEndpointAddress & TUSB_DIR_IN_MASK) == TUSB_DIR_IN_MASK)
                     && (endpoint_descriptor->bmAttributes.xfer == TUSB_XFER_INTERRUPT)){
+                    bluetooth_device->event_in_addr = endpoint_descriptor->bEndpointAddress;
+                    bluetooth_device->event_in_desc_ep = *endpoint_descriptor;
                     puts("-> HCI Event");
                 }
                 // type bulk, direction incoming
                 if  (((endpoint_descriptor->bEndpointAddress & TUSB_DIR_IN_MASK) == TUSB_DIR_IN_MASK)
                     && (endpoint_descriptor->bmAttributes.xfer == TUSB_XFER_BULK)){
+                    bluetooth_device->acl_in_addr = endpoint_descriptor->bEndpointAddress;
+                    bluetooth_device->acl_in_desc_ep = *endpoint_descriptor;
                     puts("-> HCI ACL IN");
                 }
                 // type bulk, direction outgoing
                 if  (((endpoint_descriptor->bEndpointAddress & TUSB_DIR_IN_MASK) == 0)
                     && (endpoint_descriptor->bmAttributes.xfer == TUSB_XFER_BULK)){
+                    bluetooth_device->acl_out_addr = endpoint_descriptor->bEndpointAddress;
+                    bluetooth_device->acl_out_desc_ep = *endpoint_descriptor;
                     puts("-> HCI ACL OUT");
                 }
                 break;
