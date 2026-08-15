@@ -45,6 +45,7 @@ uint8_t buf_owner[BUF_COUNT] = { 0 }; // device address that owns buffer
 
 // endpoint addresses
 typedef struct {
+    uint8_t hci_interface_number;
     // endpoint addresses
     uint8_t event_in_addr;
     uint8_t acl_in_addr;
@@ -123,6 +124,7 @@ void tuh_umount_cb(uint8_t daddr)
 //--------------------------------------------------------------------+
 
 static bool bluetooth_device_usable(const usb_bluetooth_device_t * bluetooth_device) {
+    if (bluetooth_device->hci_interface_number == 0xff) return false;
     if (bluetooth_device->event_in_addr == 0x00) return false;
     if (bluetooth_device->acl_in_addr == 0x00) return false;
     if (bluetooth_device->acl_out_addr == 0x00) return false;
@@ -235,7 +237,7 @@ void handle_device_descriptor(tuh_xfer_t* xfer)
           },
           .bRequest = 0,
           .wValue   = 0,
-          .wIndex   = 0,
+          .wIndex   = usb_bluetooth_device.hci_interface_number,
           .wLength  = sizeof(hci_reset_buffer)
         };
 
@@ -344,7 +346,8 @@ void find_bluetooth_endpoints(uint8_t dev_addr, tusb_desc_configuration_t const*
     printf("BTstack: find Bluetooth Endpoints\n");
 
     // reset info
-    memset(bluetooth_device, 0, sizeof(usb_bluetooth_device));
+    memset(bluetooth_device, 0, sizeof(*bluetooth_device));
+    bluetooth_device->hci_interface_number = 0xff;
 
     uint8_t interface_number = 0xff;
     uint8_t alternate_setting = 0xff;
@@ -361,6 +364,13 @@ void find_bluetooth_endpoints(uint8_t dev_addr, tusb_desc_configuration_t const*
                 tusb_desc_interface_t const * interface_descriptor = (tusb_desc_interface_t const *) p_desc;
                 interface_number = interface_descriptor->bInterfaceNumber;
                 alternate_setting = interface_descriptor->bAlternateSetting;
+
+                if ((interface_descriptor->bInterfaceClass == 0xe0) &&
+                    (interface_descriptor->bInterfaceSubClass == 0x01) &&
+                    (interface_descriptor->bInterfaceProtocol == 0x01)) {
+                    bluetooth_device->hci_interface_number = interface_number;
+                    printf("-> Bluetooth HCI interface #%u\n", interface_number);
+                }
                 break;
             case TUSB_DESC_ENDPOINT:
                 tusb_desc_endpoint_t const * endpoint_descriptor = (tusb_desc_endpoint_t const *) p_desc;
@@ -370,6 +380,9 @@ void find_bluetooth_endpoints(uint8_t dev_addr, tusb_desc_configuration_t const*
                     endpoint_descriptor->bEndpointAddress,
                     endpoint_descriptor->wMaxPacketSize,
                     endpoint_descriptor->bmAttributes.xfer);
+
+                // Only endpoints belonging to the Bluetooth HCI interface are relevant.
+                if (interface_number != bluetooth_device->hci_interface_number) break;
 
                 // type interrupt, direction incoming
                 if  (((endpoint_descriptor->bEndpointAddress & TUSB_DIR_IN_MASK) == TUSB_DIR_IN_MASK)
