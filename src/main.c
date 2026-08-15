@@ -59,6 +59,7 @@ typedef struct {
 } usb_bluetooth_device_t;
 
 static usb_bluetooth_device_t usb_bluetooth_device;
+static uint8_t hci_event_buffer[64];
 
 //--------------------------------------------------------------------+
 // MACRO CONSTANT TYPEDEF PROTYPES
@@ -70,9 +71,36 @@ void handle_device_descriptor(tuh_xfer_t* xfer);
 void parse_config_descriptor(uint8_t dev_addr, tusb_desc_configuration_t const* desc_cfg);
 
 void find_bluetooth_endpoints(uint8_t dev_addr, tusb_desc_configuration_t const* desc_cfg, usb_bluetooth_device_t* usb_bluetooth_device);
+void hci_event_received(tuh_xfer_t* xfer);
 
 uint8_t* get_hid_buf(uint8_t daddr);
 void free_hid_buf(uint8_t daddr);
+
+void hci_event_received(tuh_xfer_t* xfer)
+{
+    uint8_t* buffer = (uint8_t*) xfer->user_data;
+
+    if (xfer->result == XFER_RESULT_SUCCESS) {
+        printf("[dev %u: ep %02x] HCI Event:", xfer->daddr, xfer->ep_addr);
+        for (uint32_t i = 0; i < xfer->actual_len; i++) {
+            if (i % 16 == 0) {
+                printf("\r\n  ");
+            }
+            printf("%02X ", buffer[i]);
+        }
+        printf("\r\n");
+    } else {
+        printf("HCI event transfer failed, result %x\r\n", xfer->result);
+    }
+
+    // The callback transfer description does not retain buffer or length.
+    // Restore them, then keep the interrupt-IN endpoint armed for the next event.
+    xfer->buffer = buffer;
+    xfer->buflen = sizeof(hci_event_buffer);
+    if (!tuh_edpt_xfer(xfer)) {
+        printf("Failed to re-submit HCI event transfer\r\n");
+    }
+}
 
 /*------------- MAIN -------------*/
 int main(void)
@@ -226,6 +254,21 @@ void handle_device_descriptor(tuh_xfer_t* xfer)
         return;
     }
 
+    // Keep the event endpoint armed before issuing Reset, since the Command
+    // Complete event may arrive as soon as the control transfer finishes.
+    tuh_xfer_t hci_event_xfer = {
+        .daddr       = daddr,
+        .ep_addr     = usb_bluetooth_device.event_in_addr,
+        .buflen      = sizeof(hci_event_buffer),
+        .buffer      = hci_event_buffer,
+        .complete_cb = hci_event_received,
+        .user_data   = (uintptr_t) hci_event_buffer,
+    };
+    if (!tuh_edpt_xfer(&hci_event_xfer)) {
+        printf("Failed to submit HCI event transfer\r\n");
+        return;
+    }
+
     // send HCI reset
     const uint8_t hci_reset_buffer[] = { 0x03, 0x0c, 0x00 };
 
@@ -251,38 +294,10 @@ void handle_device_descriptor(tuh_xfer_t* xfer)
         .user_data   = 0,
 };
 
-    // submit transfer for this EP
-    (void) tuh_control_xfer(&hci_reset_xfer);
-
-    while (true) {
-        // setup transfer for HCI Command Complete Event
-        uint8_t hci_event_buffer[64];
-        tuh_xfer_t hci_command_complete_xfer = {
-            .daddr = daddr,
-            .buflen = sizeof(hci_event_buffer),
-            .buffer = hci_event_buffer,
-            .complete_cb = NULL,
-            .user_data = 0,
-        };
-        hci_command_complete_xfer.ep_addr = usb_bluetooth_device.event_in_addr;
-
-        // submit transfer for this EP
-        tuh_edpt_xfer(&hci_command_complete_xfer);
-
-        if (hci_command_complete_xfer.result == XFER_RESULT_SUCCESS) {
-            if (hci_command_complete_xfer.actual_len > 0) {
-                printf("[dev %u: ep %02x] HCI Event:", hci_command_complete_xfer.daddr, hci_command_complete_xfer.ep_addr);
-                for (uint32_t i = 0; i < hci_command_complete_xfer.actual_len; i++) {
-                    if (i % 16 == 0) {
-                        printf("\r\n  ");
-                    }
-                    printf("%02X ", hci_event_buffer[i]);
-                }
-                printf("\r\n");
-            }
-        } else {
-            printf("Transfer failed, result %x\r\n", hci_command_complete_xfer.result);
-        }
+    // This synchronous control transfer runs the host task until it completes.
+    if (!tuh_control_xfer(&hci_reset_xfer) ||
+        hci_reset_xfer.result != XFER_RESULT_SUCCESS) {
+        printf("HCI Reset transfer failed, result %x\r\n", hci_reset_xfer.result);
     }
 }
 
