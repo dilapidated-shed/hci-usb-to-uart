@@ -29,14 +29,16 @@
 #include <pico/stdio.h>
 
 #include "bsp/board_api.h"
+#include "hal_uart_dma.h"
 #include "hci_usb.h"
 
+static const uint8_t hello_world[] = "hello world\n\r";
 static hci_command_packet_t hci_reset_packet;
 static hci_command_packet_t hci_read_local_name_packet;
 static hci_event_packet_t hci_event_packet;
 static bool hci_reset_complete;
 
-#define HCI_EVENT_COMMAND_COMPLETE  0x0e
+#define HCI_EVENT_COMMAND_COMPLETE   0x0e
 #define HCI_RESET_OPCODE             0x0c03
 #define HCI_READ_LOCAL_NAME_OPCODE   0x0c14
 
@@ -151,6 +153,9 @@ int main(void)
     stdio_init_all();
 
     printf("HCI USB to UART bridge\r\n");
+    hal_uart_dma_init();
+    hal_uart_dma_send_block(hello_world, sizeof(hello_world) - 1);
+
     hci_usb_init(&hci_usb_callbacks);
 
     if (board_init_after_tusb) {
