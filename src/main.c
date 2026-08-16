@@ -32,7 +32,22 @@
 #include "hci_usb.h"
 
 static hci_command_packet_t hci_reset_packet;
+static hci_command_packet_t hci_read_local_name_packet;
 static hci_event_packet_t hci_event_packet;
+static bool hci_reset_complete;
+
+#define HCI_EVENT_COMMAND_COMPLETE  0x0e
+#define HCI_RESET_OPCODE             0x0c03
+#define HCI_READ_LOCAL_NAME_OPCODE   0x0c14
+
+static bool hci_event_is_command_complete(const hci_event_packet_t *hci_event,
+                                          uint16_t opcode)
+{
+    return hci_event->packet.len >= 6 &&
+           hci_event->payload[0] == HCI_EVENT_COMMAND_COMPLETE &&
+           hci_event->payload[3] == (uint8_t) opcode &&
+           hci_event->payload[4] == (uint8_t) (opcode >> 8);
+}
 
 static void hci_usb_controller_mounted(void *context)
 {
@@ -42,6 +57,7 @@ static void hci_usb_controller_mounted(void *context)
     hci_event_packet.packet.type = HCI_PACKET_EVENT;
     hci_usb_add_packet(&hci_event_packet.packet);
 
+    hci_reset_complete = false;
     hci_reset_packet.packet.type = HCI_PACKET_COMMAND;
     hci_reset_packet.packet.len = 3;
     hci_reset_packet.payload[0] = 0x03;
@@ -72,6 +88,24 @@ static void hci_usb_packet_received(hci_packet_buffer_t *packet, void *context)
     }
     printf("\r\n");
 
+    if (!hci_reset_complete &&
+        hci_event_is_command_complete(hci_event, HCI_RESET_OPCODE)) {
+        hci_reset_complete = true;
+        if (hci_event->payload[5] != 0) {
+            printf("HCI Reset completed with status 0x%02X\r\n", hci_event->payload[5]);
+        } else {
+            printf("Sending HCI Read Local Name\r\n");
+            hci_read_local_name_packet.packet.type = HCI_PACKET_COMMAND;
+            hci_read_local_name_packet.packet.len = 3;
+            hci_read_local_name_packet.payload[0] = 0x14;
+            hci_read_local_name_packet.payload[1] = 0x0c;
+            hci_read_local_name_packet.payload[2] = 0x00;
+            if (!hci_usb_send_packet(&hci_read_local_name_packet.packet)) {
+                printf("Failed to queue HCI Read Local Name\r\n");
+            }
+        }
+    }
+
     hci_usb_add_packet(packet);
 }
 
@@ -82,6 +116,9 @@ static void hci_usb_packet_sent(hci_packet_buffer_t *packet, hci_usb_status_t st
 
     if (packet == &hci_reset_packet.packet) {
         printf("HCI Reset transfer %s\r\n",
+               status == HCI_USB_STATUS_SUCCESS ? "completed" : "failed");
+    } else if (packet == &hci_read_local_name_packet.packet) {
+        printf("HCI Read Local Name transfer %s\r\n",
                status == HCI_USB_STATUS_SUCCESS ? "completed" : "failed");
     }
 }
