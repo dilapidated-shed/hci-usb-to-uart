@@ -42,6 +42,7 @@
 #ifndef HCI_PACKET_H
 #define HCI_PACKET_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "fifo.h"
@@ -83,28 +84,51 @@ typedef struct {
 
 typedef struct {
     hci_packet_buffer_t packet;
+    uint8_t pre_buffer;
     uint8_t payload[HCI_COMMAND_BUFFER_SIZE];
 } hci_command_packet_t;
 
 typedef struct {
     hci_packet_buffer_t packet;
+    uint8_t pre_buffer;
     uint8_t payload[HCI_EVENT_BUFFER_SIZE];
 } hci_event_packet_t;
 
 typedef struct {
     hci_packet_buffer_t packet;
+    uint8_t pre_buffer;
     uint8_t payload[HCI_ACL_BUFFER_SIZE];
 } hci_acl_packet_t;
 
 typedef struct {
     hci_packet_buffer_t packet;
+    uint8_t pre_buffer;
     uint8_t payload[HCI_ISO_BUFFER_SIZE];
 } hci_iso_packet_t;
 
 typedef struct {
     hci_packet_buffer_t packet;
+    uint8_t pre_buffer;
     uint8_t payload[HCI_SCO_BUFFER_SIZE];
 } hci_sco_packet_t;
+
+#if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
+_Static_assert(offsetof(hci_command_packet_t, payload) ==
+               offsetof(hci_command_packet_t, pre_buffer) + sizeof(uint8_t),
+               "Command H4 pre-buffer must precede the payload");
+_Static_assert(offsetof(hci_event_packet_t, payload) ==
+               offsetof(hci_event_packet_t, pre_buffer) + sizeof(uint8_t),
+               "Event H4 pre-buffer must precede the payload");
+_Static_assert(offsetof(hci_acl_packet_t, payload) ==
+               offsetof(hci_acl_packet_t, pre_buffer) + sizeof(uint8_t),
+               "ACL H4 pre-buffer must precede the payload");
+_Static_assert(offsetof(hci_iso_packet_t, payload) ==
+               offsetof(hci_iso_packet_t, pre_buffer) + sizeof(uint8_t),
+               "ISO H4 pre-buffer must precede the payload");
+_Static_assert(offsetof(hci_sco_packet_t, payload) ==
+               offsetof(hci_sco_packet_t, pre_buffer) + sizeof(uint8_t),
+               "SCO H4 pre-buffer must precede the payload");
+#endif
 
 #if defined __cplusplus
 }
