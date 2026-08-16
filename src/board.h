@@ -41,15 +41,15 @@
 #include "hardware/uart.h"
 
 // UART used for the Bluetooth HCI transport.
-#define BLUETOOTH_UART_ID       uart0
-#define BLUETOOTH_TX_PIN        0
-#define BLUETOOTH_RX_PIN        1
-#define BLUETOOTH_CTS_PIN       2
-#define BLUETOOTH_RTS_PIN       3
+#define HAL_UART_ID             uart0
+#define HAL_UART_TX_PIN         0
+#define HAL_UART_RX_PIN         1
+#define HAL_UART_CTS_PIN        2
+#define HAL_UART_RTS_PIN        3
 
-#define BLUETOOTH_UART_BAUD_RATE  115200
-#define BLUETOOTH_UART_DATA_BITS  8
-#define BLUETOOTH_UART_STOP_BITS  1
-#define BLUETOOTH_UART_PARITY     UART_PARITY_NONE
+#define HAL_UART_BAUD_RATE      115200
+#define HAL_UART_DATA_BITS      8
+#define HAL_UART_STOP_BITS      1
+#define HAL_UART_PARITY         UART_PARITY_NONE
 
 #endif

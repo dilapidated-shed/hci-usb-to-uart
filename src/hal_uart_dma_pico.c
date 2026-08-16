@@ -80,18 +80,18 @@ static void hal_uart_dma_complete(void)
 static void hal_uart_dma_flush_rx(void)
 {
     printf("flush_rx\r\n");
-    while (uart_is_readable(BLUETOOTH_UART_ID)) {
-        (void) uart_getc(BLUETOOTH_UART_ID);
+    while (uart_is_readable(HAL_UART_ID)) {
+        (void) uart_getc(HAL_UART_ID);
     }
 }
 
 static void hal_uart_dma_configure_uart_pins(void)
 {
     // note: UART_FUNCSEL_NUM differs based on pin number
-    gpio_set_function(BLUETOOTH_TX_PIN, UART_FUNCSEL_NUM(BLUETOOTH_UART_ID, BLUETOOTH_TX_PIN));
-    gpio_set_function(BLUETOOTH_RX_PIN, UART_FUNCSEL_NUM(BLUETOOTH_UART_ID, BLUETOOTH_RX_PIN));
-    gpio_set_function(BLUETOOTH_CTS_PIN, UART_FUNCSEL_NUM(BLUETOOTH_UART_ID, BLUETOOTH_CTS_PIN));
-    gpio_set_function(BLUETOOTH_RTS_PIN, UART_FUNCSEL_NUM(BLUETOOTH_UART_ID, BLUETOOTH_RTS_PIN));
+    gpio_set_function(HAL_UART_TX_PIN, UART_FUNCSEL_NUM(HAL_UART_ID, HAL_UART_TX_PIN));
+    gpio_set_function(HAL_UART_RX_PIN, UART_FUNCSEL_NUM(HAL_UART_ID, HAL_UART_RX_PIN));
+    gpio_set_function(HAL_UART_CTS_PIN, UART_FUNCSEL_NUM(HAL_UART_ID, HAL_UART_CTS_PIN));
+    gpio_set_function(HAL_UART_RTS_PIN, UART_FUNCSEL_NUM(HAL_UART_ID, HAL_UART_RTS_PIN));
 }
 
 void hal_uart_dma_init(void)
@@ -99,20 +99,19 @@ void hal_uart_dma_init(void)
     printf("hal_uart_dma_init\r\n");
 
     // Set up our UART with a basic baud rate.
-    uart_init(BLUETOOTH_UART_ID, BLUETOOTH_UART_BAUD_RATE);
+    uart_init(HAL_UART_ID, HAL_UART_BAUD_RATE);
 
     // Activate UART control.
     hal_uart_dma_configure_uart_pins();
 
     // Set UART flow control CTS/RTS.
-    uart_set_hw_flow(BLUETOOTH_UART_ID, true, true);
+    uart_set_hw_flow(HAL_UART_ID, true, true);
 
     // Set our data format.
-    uart_set_format(BLUETOOTH_UART_ID, BLUETOOTH_UART_DATA_BITS, BLUETOOTH_UART_STOP_BITS,
-                    BLUETOOTH_UART_PARITY);
+    uart_set_format(HAL_UART_ID, HAL_UART_DATA_BITS, HAL_UART_STOP_BITS, HAL_UART_PARITY);
 
     // Enable the UART FIFOs.
-    uart_set_fifo_enabled(BLUETOOTH_UART_ID, true);
+    uart_set_fifo_enabled(HAL_UART_ID, true);
 
     // Clear UART RX buffer.
     hal_uart_dma_flush_rx();
@@ -123,8 +122,8 @@ void hal_uart_dma_init(void)
     channel_config_set_transfer_data_size(&tx_dma_config, DMA_SIZE_8);               // 8-bit transfers
     channel_config_set_read_increment(&tx_dma_config, true);                         // yes read incrementing
     channel_config_set_write_increment(&tx_dma_config, false);                       // no write incrementing
-    channel_config_set_dreq(&tx_dma_config, uart_get_dreq_num(BLUETOOTH_UART_ID, true)); // triggered by UART TX requests
-    dma_channel_set_write_addr(tx_dma_channel, &uart_get_hw(BLUETOOTH_UART_ID)->dr, false);
+    channel_config_set_dreq(&tx_dma_config, uart_get_dreq_num(HAL_UART_ID, true)); // triggered by UART TX requests
+    dma_channel_set_write_addr(tx_dma_channel, &uart_get_hw(HAL_UART_ID)->dr, false);
     dma_channel_set_config(tx_dma_channel, &tx_dma_config, false);
 
     // Configure RX DMA Channel.
@@ -133,8 +132,8 @@ void hal_uart_dma_init(void)
     channel_config_set_transfer_data_size(&rx_dma_config, DMA_SIZE_8);               // 8-bit transfers
     channel_config_set_read_increment(&rx_dma_config, false);                        // no read incrementing
     channel_config_set_write_increment(&rx_dma_config, true);                        // yes write incrementing
-    channel_config_set_dreq(&rx_dma_config, uart_get_dreq_num(BLUETOOTH_UART_ID, false)); // triggered by UART RX requests
-    dma_channel_set_read_addr(rx_dma_channel, &uart_get_hw(BLUETOOTH_UART_ID)->dr, false);
+    channel_config_set_dreq(&rx_dma_config, uart_get_dreq_num(HAL_UART_ID, false)); // triggered by UART RX requests
+    dma_channel_set_read_addr(rx_dma_channel, &uart_get_hw(HAL_UART_ID)->dr, false);
     dma_channel_set_config(rx_dma_channel, &rx_dma_config, false);
 
     // Use IRQ 0 for UART DMA.
@@ -157,7 +156,7 @@ void hal_uart_dma_set_block_sent(void (*callback)(void))
 int hal_uart_dma_set_baud(uint32_t baud)
 {
     printf("UART DMA set baud %lu\r\n", (unsigned long) baud);
-    return (int) uart_set_baudrate(BLUETOOTH_UART_ID, baud);
+    return (int) uart_set_baudrate(HAL_UART_ID, baud);
 }
 
 void hal_uart_dma_send_block(const uint8_t *buffer, uint16_t length)
