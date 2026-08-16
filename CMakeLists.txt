@@ -16,6 +16,7 @@ target_compile_definitions(${PROJECT} PRIVATE
 target_sources(${PROJECT} PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/src/main.c
     ${CMAKE_CURRENT_LIST_DIR}/src/fifo.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/hci_usb.c
 )
 
 target_include_directories(${PROJECT} PRIVATE src)
