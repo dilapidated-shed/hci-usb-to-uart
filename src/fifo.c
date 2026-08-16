@@ -41,31 +41,31 @@
 
 void fifo_init(fifo_t *fifo)
 {
-    fifo->first = 0;
-    fifo->last = 0;
+    fifo->first = NULL;
+    fifo->last = NULL;
 }
 
 fifo_item_t *fifo_dequeue(fifo_t *fifo)
 {
     fifo_item_t *item = fifo->first;
-    if (item == 0) {
-        return 0;
+    if (item == NULL) {
+        return NULL;
     }
 
     fifo->first = item->next;
-    if (fifo->first == 0) {
-        fifo->last = 0;
+    if (fifo->first == NULL) {
+        fifo->last = NULL;
     }
-    item->next = 0;
+    item->next = NULL;
 
     return item;
 }
 
 void fifo_enqueue(fifo_t *fifo, fifo_item_t *item)
 {
-    item->next = 0;
+    item->next = NULL;
 
-    if (fifo->last != 0) {
+    if (fifo->last != NULL) {
         fifo->last->next = item;
     } else {
         fifo->first = item;
