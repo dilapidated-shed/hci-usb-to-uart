@@ -57,8 +57,9 @@ HCI_USB_BUFFER
 #undef X
 
 // helper
-static void hci_bridge_dump_packet(const hci_packet_buffer_t * packet) {
-    uint8_t *payload = NULL;
+static void hci_bridge_dump_packet(const hci_packet_buffer_t *packet, bool incoming)
+{
+    const uint8_t *payload = NULL;
     switch (packet->type) {
         case HCI_PACKET_COMMAND:
             payload = &((hci_command_packet_t *) packet)->payload[0];
@@ -79,11 +80,42 @@ static void hci_bridge_dump_packet(const hci_packet_buffer_t * packet) {
             break;
     }
 
-    printf("HCI Packet type %u at addr %p:", packet->type, packet);
+    uint32_t const time_ms = board_millis();
+    uint32_t const seconds = time_ms / 1000u;
+    uint32_t const minutes = seconds / 60u;
+    uint32_t const hours = minutes / 60u;
+    uint16_t const milliseconds = time_ms - (seconds * 1000u);
+    uint16_t const display_seconds = seconds - (minutes * 60u);
+    uint16_t const display_minutes = minutes - (hours * 60u);
+
+    printf("[%02u:%02u:%02u.%03u] ", hours, display_minutes, display_seconds,
+           milliseconds);
+    switch (packet->type) {
+        case HCI_PACKET_COMMAND:
+            printf("CMD => ");
+            break;
+        case HCI_PACKET_EVENT:
+            printf("EVT <= ");
+            break;
+        case HCI_PACKET_ACL:
+            printf("ACL %s ", incoming ? "<=" : "=>");
+            break;
+        case HCI_PACKET_ISO:
+            printf("ISO %s ", incoming ? "<=" : "=>");
+            break;
+        case HCI_PACKET_SCO:
+            printf("SCO %s ", incoming ? "<=" : "=>");
+            break;
+        default:
+            printf("HCI type %u %s ", packet->type, incoming ? "<=" : "=>");
+            break;
+    }
+
+    if (payload == NULL) {
+        printf("\r\n");
+        return;
+    }
     for (uint16_t i = 0; i < packet->len; i++) {
-        if ((i % 16) == 0) {
-            printf("\r\n  ");
-        }
         printf("%02X ", payload[i]);
     }
     printf("\r\n");
@@ -105,7 +137,7 @@ static void hci_usb_controller_unmounted(void *context)
 static void hci_usb_packet_received(hci_packet_buffer_t *packet, void *context)
 {
     (void) context;
-    hci_bridge_dump_packet(packet);
+    hci_bridge_dump_packet(packet, true);
     // forward to UART
     hci_uart_send_packet(packet);
 }
@@ -140,7 +172,7 @@ static const hci_usb_callbacks_t hci_usb_callbacks = {
 static void hci_uart_packet_received(hci_packet_buffer_t *packet, void *context)
 {
     (void) context;
-    hci_bridge_dump_packet(packet);
+    hci_bridge_dump_packet(packet, false);
     // forward to USB
     hci_usb_send_packet(packet);
 }
