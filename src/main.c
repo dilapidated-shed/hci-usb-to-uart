@@ -32,6 +32,12 @@
 #include "hci_uart.h"
 #include "hci_usb.h"
 
+// Configuration
+
+// Uncomment to enable HCI Dump via STDOUT
+// #define ENABLE_HCI_DUMP
+
+
 // X-Macros to provide storage and init buffers
 
 // format: packet type, pool name, hci type, number buffers
@@ -57,6 +63,7 @@ HCI_USB_BUFFER
 #undef X
 
 // helper
+#ifdef ENABLE_HCI_DUMP
 static void hci_bridge_dump_packet(const hci_packet_buffer_t *packet, bool incoming) {
     const uint8_t *payload = NULL;
     switch (packet->type) {
@@ -118,6 +125,7 @@ static void hci_bridge_dump_packet(const hci_packet_buffer_t *packet, bool incom
     }
     printf("\r\n");
 }
+#endif
 
 // HCI USB logic
 static void hci_usb_controller_mounted(void *context) {
@@ -132,7 +140,9 @@ static void hci_usb_controller_unmounted(void *context) {
 
 static void hci_usb_packet_received(hci_packet_buffer_t *packet, void *context) {
     (void)context;
+#ifdef ENABLE_HCI_DUMP
     hci_bridge_dump_packet(packet, true);
+#endif
     // forward to UART
     hci_uart_send_packet(packet);
 }
@@ -165,7 +175,9 @@ static const hci_usb_callbacks_t hci_usb_callbacks = {
 // HCI UART logic
 static void hci_uart_packet_received(hci_packet_buffer_t *packet, void *context) {
     (void)context;
+#ifdef ENABLE_HCI_DUMP
     hci_bridge_dump_packet(packet, false);
+#endif
     // forward to USB
     hci_usb_send_packet(packet);
 }
