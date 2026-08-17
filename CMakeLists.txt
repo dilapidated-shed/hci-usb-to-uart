@@ -6,11 +6,22 @@ include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 
 project(${PROJECT} C CXX)
 
+find_program(CLANG_FORMAT_EXECUTABLE NAMES clang-format REQUIRED)
+file(GLOB PROJECT_SOURCE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/src/*.c"
+    "${CMAKE_CURRENT_LIST_DIR}/src/*.h"
+)
+add_custom_target(clang-format
+    COMMAND ${CLANG_FORMAT_EXECUTABLE} -i ${PROJECT_SOURCE_FILES}
+    WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+    COMMENT "Formatting project source files"
+)
+
 pico_sdk_init()
 add_executable(${PROJECT})
 
 target_compile_definitions(${PROJECT} PRIVATE
-    SEGGER_RTT_MODE_DEFAULT=SEGGER_RTT_MODE_BLOCK_IF_FIFO_FULL
+    SEGGER_RTT_MODE_DEFAULT=SEGGER_RTT_MODE_NO_BLOCK_SKIP
 )
 
 target_sources(${PROJECT} PUBLIC
