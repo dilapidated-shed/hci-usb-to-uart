@@ -37,7 +37,6 @@
 // Uncomment to enable HCI Dump via STDOUT
 // #define ENABLE_HCI_DUMP
 
-
 // X-Macros to provide storage and init buffers
 
 // format: packet type, pool name, hci type, number buffers
@@ -223,8 +222,11 @@ int main(void) {
     board_init();
     stdio_init_all();
 
+    printf("HCI USB to UART bridge\n");
+
     hci_uart_init(&hci_uart_callbacks);
     hci_uart_add_receive_packets();
+    hci_uart_dump_config();
 
     hci_usb_init(&hci_usb_callbacks);
     hci_usb_add_receive_packets();
@@ -232,8 +234,6 @@ int main(void) {
     if (board_init_after_tusb) {
         board_init_after_tusb();
     }
-
-    printf("HCI USB to UART bridge\n");
 
     while (true) {
         hci_uart_task();

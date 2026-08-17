@@ -373,6 +373,11 @@ void hci_uart_init(const hci_uart_callbacks_t *callbacks) {
     hci_uart_kick();
 }
 
+void hci_uart_dump_config(void) {
+    printf("HCI UART configuration:\r\n");
+    hal_uart_dma_dump_config();
+}
+
 void hci_uart_add_packet(hci_packet_buffer_t *packet) {
     if (!hci_uart_initialized || packet == NULL) {
         return;

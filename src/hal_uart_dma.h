@@ -56,6 +56,11 @@ extern "C" {
 void hal_uart_dma_init(void);
 
 /**
+ * @brief Print the UART DMA configuration.
+ */
+void hal_uart_dma_dump_config(void);
+
+/**
  * @brief Set callback for block received - can be called from ISR context
  * @param callback
  */

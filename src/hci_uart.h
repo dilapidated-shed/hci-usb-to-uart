@@ -67,6 +67,11 @@ typedef struct {
 void hci_uart_init(const hci_uart_callbacks_t *callbacks);
 
 /**
+ * @brief Print the UART HCI transport configuration.
+ */
+void hci_uart_dump_config(void);
+
+/**
  * @brief Provide an empty packet buffer for host-to-controller traffic.
  *
  * Ownership transfers to the UART HCI transport until it invokes

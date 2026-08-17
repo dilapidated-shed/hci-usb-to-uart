@@ -99,7 +99,7 @@ void hal_uart_dma_init(void) {
     hal_uart_dma_configure_uart_pins();
 
     // Set UART flow control CTS/RTS.
-    uart_set_hw_flow(HAL_UART_ID, true, true);
+    uart_set_hw_flow(HAL_UART_ID, HAL_UART_FLOW_CONTROL, HAL_UART_FLOW_CONTROL);
 
     // Set our data format.
     uart_set_format(HAL_UART_ID, HAL_UART_DATA_BITS, HAL_UART_STOP_BITS, HAL_UART_PARITY);
@@ -135,6 +135,15 @@ void hal_uart_dma_init(void) {
     dma_channel_set_irq0_enabled(rx_dma_channel, true);
     irq_set_exclusive_handler(DMA_IRQ_0, hal_uart_dma_complete);
     irq_set_enabled(DMA_IRQ_0, true);
+}
+
+void hal_uart_dma_dump_config(void) {
+    const char *uart_name = HAL_UART_ID == uart0 ? "uart0" : "uart1";
+    printf("  UART: %s\r\n", uart_name);
+    printf("  Baudrate: %lu\r\n", (unsigned long)HAL_UART_BAUD_RATE);
+    printf("  Hardware flow control: %s\r\n", HAL_UART_FLOW_CONTROL ? "enabled" : "disabled");
+    printf("  GPIO: TX %u, RX %u, CTS %u, RTS %u\r\n", HAL_UART_TX_PIN, HAL_UART_RX_PIN, HAL_UART_CTS_PIN,
+           HAL_UART_RTS_PIN);
 }
 
 void hal_uart_dma_set_block_received(void (*callback)(void)) {
