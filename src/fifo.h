@@ -76,4 +76,4 @@ void fifo_enqueue(fifo_t *fifo, fifo_item_t *item);
 }
 #endif
 
-#endif  // FIFO_H
+#endif // FIFO_H

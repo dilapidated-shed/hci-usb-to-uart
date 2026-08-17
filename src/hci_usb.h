@@ -59,9 +59,7 @@ typedef enum {
     HCI_USB_STATUS_CANCELLED,
 } hci_usb_status_t;
 
-typedef void (*hci_usb_packet_sent_callback_t)(hci_packet_buffer_t *packet,
-                                                hci_usb_status_t status,
-                                                void *context);
+typedef void (*hci_usb_packet_sent_callback_t)(hci_packet_buffer_t *packet, hci_usb_status_t status, void *context);
 
 typedef struct {
     hci_usb_controller_callback_t controller_mounted;
@@ -117,4 +115,4 @@ void hci_usb_task(void);
 }
 #endif
 
-#endif  // HCI_USB_H
+#endif // HCI_USB_H

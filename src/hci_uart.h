@@ -50,10 +50,8 @@
 extern "C" {
 #endif
 
-typedef void (*hci_uart_packet_received_callback_t)(hci_packet_buffer_t *packet,
-                                                     void *context);
-typedef void (*hci_uart_packet_sent_callback_t)(hci_packet_buffer_t *packet,
-                                                 void *context);
+typedef void (*hci_uart_packet_received_callback_t)(hci_packet_buffer_t *packet, void *context);
+typedef void (*hci_uart_packet_sent_callback_t)(hci_packet_buffer_t *packet, void *context);
 
 typedef struct {
     hci_uart_packet_received_callback_t packet_received;
@@ -104,4 +102,4 @@ void hci_uart_task(void);
 }
 #endif
 
-#endif  // HCI_UART_H
+#endif // HCI_UART_H

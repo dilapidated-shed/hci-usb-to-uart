@@ -35,16 +35,16 @@
 // X-Macros to provide storage and init buffers
 
 // format: packet type, pool name, hci type, number buffers
-#define HCI_UART_BUFFER \
-    X( hci_command_packet_t, hci_uart_buffer_command, HCI_PACKET_COMMAND, 2) \
-    X( hci_acl_packet_t,     hci_uart_buffer_acl,     HCI_PACKET_ACL,     2) \
-    X( hci_iso_packet_t,     hci_uart_buffer_iso,     HCI_PACKET_ISO,     2) \
-    X( hci_sco_packet_t,     hci_uart_buffer_sco,     HCI_PACKET_SCO,     2)
-#define HCI_USB_BUFFER \
-    X( hci_event_packet_t,   hci_usb_buffer_command,  HCI_PACKET_EVENT,   2) \
-    X( hci_acl_packet_t,     hci_usb_buffer_acl,      HCI_PACKET_ACL,     2) \
-    X( hci_iso_packet_t,     hci_usb_buffer_iso,      HCI_PACKET_ISO,     2) \
-    X( hci_sco_packet_t,     hci_usb_buffer_sco,      HCI_PACKET_SCO,     2)
+#define HCI_UART_BUFFER                                                                                                \
+    X(hci_command_packet_t, hci_uart_buffer_command, HCI_PACKET_COMMAND, 2)                                            \
+    X(hci_acl_packet_t, hci_uart_buffer_acl, HCI_PACKET_ACL, 2)                                                        \
+    X(hci_iso_packet_t, hci_uart_buffer_iso, HCI_PACKET_ISO, 2)                                                        \
+    X(hci_sco_packet_t, hci_uart_buffer_sco, HCI_PACKET_SCO, 2)
+#define HCI_USB_BUFFER                                                                                                 \
+    X(hci_event_packet_t, hci_usb_buffer_command, HCI_PACKET_EVENT, 2)                                                 \
+    X(hci_acl_packet_t, hci_usb_buffer_acl, HCI_PACKET_ACL, 2)                                                         \
+    X(hci_iso_packet_t, hci_usb_buffer_iso, HCI_PACKET_ISO, 2)                                                         \
+    X(hci_sco_packet_t, hci_usb_buffer_sco, HCI_PACKET_SCO, 2)
 
 // UART RX buffer
 #define X(packet_type, name, hci_type, count) static packet_type name[count];
@@ -57,27 +57,26 @@ HCI_USB_BUFFER
 #undef X
 
 // helper
-static void hci_bridge_dump_packet(const hci_packet_buffer_t *packet, bool incoming)
-{
+static void hci_bridge_dump_packet(const hci_packet_buffer_t *packet, bool incoming) {
     const uint8_t *payload = NULL;
     switch (packet->type) {
-        case HCI_PACKET_COMMAND:
-            payload = &((hci_command_packet_t *) packet)->payload[0];
-            break;
-        case HCI_PACKET_EVENT:
-            payload = &((hci_event_packet_t *) packet)->payload[0];
-            break;
-        case HCI_PACKET_ACL:
-            payload = &((hci_acl_packet_t *) packet)->payload[0];
-            break;
-        case HCI_PACKET_ISO:
-            payload = &((hci_iso_packet_t *) packet)->payload[0];
-            break;
-        case HCI_PACKET_SCO:
-            payload = &((hci_sco_packet_t *) packet)->payload[0];
-            break;
-        default:
-            break;
+    case HCI_PACKET_COMMAND:
+        payload = &((hci_command_packet_t *)packet)->payload[0];
+        break;
+    case HCI_PACKET_EVENT:
+        payload = &((hci_event_packet_t *)packet)->payload[0];
+        break;
+    case HCI_PACKET_ACL:
+        payload = &((hci_acl_packet_t *)packet)->payload[0];
+        break;
+    case HCI_PACKET_ISO:
+        payload = &((hci_iso_packet_t *)packet)->payload[0];
+        break;
+    case HCI_PACKET_SCO:
+        payload = &((hci_sco_packet_t *)packet)->payload[0];
+        break;
+    default:
+        break;
     }
 
     uint32_t const time_ms = board_millis();
@@ -88,27 +87,26 @@ static void hci_bridge_dump_packet(const hci_packet_buffer_t *packet, bool incom
     uint16_t const display_seconds = seconds - (minutes * 60u);
     uint16_t const display_minutes = minutes - (hours * 60u);
 
-    printf("[%02u:%02u:%02u.%03u] ", hours, display_minutes, display_seconds,
-           milliseconds);
+    printf("[%02u:%02u:%02u.%03u] ", hours, display_minutes, display_seconds, milliseconds);
     switch (packet->type) {
-        case HCI_PACKET_COMMAND:
-            printf("CMD => ");
-            break;
-        case HCI_PACKET_EVENT:
-            printf("EVT <= ");
-            break;
-        case HCI_PACKET_ACL:
-            printf("ACL %s ", incoming ? "<=" : "=>");
-            break;
-        case HCI_PACKET_ISO:
-            printf("ISO %s ", incoming ? "<=" : "=>");
-            break;
-        case HCI_PACKET_SCO:
-            printf("SCO %s ", incoming ? "<=" : "=>");
-            break;
-        default:
-            printf("HCI type %u %s ", packet->type, incoming ? "<=" : "=>");
-            break;
+    case HCI_PACKET_COMMAND:
+        printf("CMD => ");
+        break;
+    case HCI_PACKET_EVENT:
+        printf("EVT <= ");
+        break;
+    case HCI_PACKET_ACL:
+        printf("ACL %s ", incoming ? "<=" : "=>");
+        break;
+    case HCI_PACKET_ISO:
+        printf("ISO %s ", incoming ? "<=" : "=>");
+        break;
+    case HCI_PACKET_SCO:
+        printf("SCO %s ", incoming ? "<=" : "=>");
+        break;
+    default:
+        printf("HCI type %u %s ", packet->type, incoming ? "<=" : "=>");
+        break;
     }
 
     if (payload == NULL) {
@@ -122,39 +120,35 @@ static void hci_bridge_dump_packet(const hci_packet_buffer_t *packet, bool incom
 }
 
 // HCI USB logic
-static void hci_usb_controller_mounted(void *context)
-{
-    (void) context;
+static void hci_usb_controller_mounted(void *context) {
+    (void)context;
     printf("Bluetooth controller mounted\r\n");
 }
 
-static void hci_usb_controller_unmounted(void *context)
-{
-    (void) context;
+static void hci_usb_controller_unmounted(void *context) {
+    (void)context;
     printf("Bluetooth controller unmounted\r\n");
 }
 
-static void hci_usb_packet_received(hci_packet_buffer_t *packet, void *context)
-{
-    (void) context;
+static void hci_usb_packet_received(hci_packet_buffer_t *packet, void *context) {
+    (void)context;
     hci_bridge_dump_packet(packet, true);
     // forward to UART
     hci_uart_send_packet(packet);
 }
 
-static void hci_usb_packet_sent(hci_packet_buffer_t *packet, hci_usb_status_t status, void *context)
-{
-    (void) context;
-    (void) status;
+static void hci_usb_packet_sent(hci_packet_buffer_t *packet, hci_usb_status_t status, void *context) {
+    (void)context;
+    (void)status;
     // free packet
     hci_uart_add_packet(packet);
 }
 
 static void hci_usb_add_receive_packets(void) {
-#define X(struct_type, name, hci_type, count) \
-    for (int i=0; i<count;i++){               \
-        name[i].packet.type = hci_type;       \
-        hci_usb_add_packet(&name[i].packet);  \
+#define X(struct_type, name, hci_type, count)                                                                          \
+    for (int i = 0; i < count; i++) {                                                                                  \
+        name[i].packet.type = hci_type;                                                                                \
+        hci_usb_add_packet(&name[i].packet);                                                                           \
     }
     HCI_USB_BUFFER
 #undef X
@@ -169,27 +163,24 @@ static const hci_usb_callbacks_t hci_usb_callbacks = {
 };
 
 // HCI UART logic
-static void hci_uart_packet_received(hci_packet_buffer_t *packet, void *context)
-{
-    (void) context;
+static void hci_uart_packet_received(hci_packet_buffer_t *packet, void *context) {
+    (void)context;
     hci_bridge_dump_packet(packet, false);
     // forward to USB
     hci_usb_send_packet(packet);
 }
 
-static void hci_uart_packet_sent(hci_packet_buffer_t *packet, void *context)
-{
-    (void) context;
+static void hci_uart_packet_sent(hci_packet_buffer_t *packet, void *context) {
+    (void)context;
     // free packet
     hci_usb_add_packet(packet);
 }
 
-static void hci_uart_add_receive_packets(void)
-{
-#define X(struct_type, name, hci_type, count)            \
-    for (int i=0; i<count;i++){                          \
-        name[i].packet.type = hci_type;                  \
-        hci_uart_add_packet(&name[i].packet);            \
+static void hci_uart_add_receive_packets(void) {
+#define X(struct_type, name, hci_type, count)                                                                          \
+    for (int i = 0; i < count; i++) {                                                                                  \
+        name[i].packet.type = hci_type;                                                                                \
+        hci_uart_add_packet(&name[i].packet);                                                                          \
     }
     HCI_UART_BUFFER
 #undef X
@@ -202,8 +193,7 @@ static const hci_uart_callbacks_t hci_uart_callbacks = {
 };
 
 // LED
-static void led_blinking_task(void)
-{
+static void led_blinking_task(void) {
     const uint32_t interval_ms = 1000;
     static uint32_t start_ms;
     static bool led_state;
@@ -217,8 +207,7 @@ static void led_blinking_task(void)
 }
 
 // Main
-int main(void)
-{
+int main(void) {
     board_init();
     stdio_init_all();
 

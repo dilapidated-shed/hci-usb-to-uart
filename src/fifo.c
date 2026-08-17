@@ -39,14 +39,12 @@
 
 #include <stddef.h>
 
-void fifo_init(fifo_t *fifo)
-{
+void fifo_init(fifo_t *fifo) {
     fifo->first = NULL;
     fifo->last = NULL;
 }
 
-fifo_item_t *fifo_dequeue(fifo_t *fifo)
-{
+fifo_item_t *fifo_dequeue(fifo_t *fifo) {
     fifo_item_t *item = fifo->first;
     if (item == NULL) {
         return NULL;
@@ -61,8 +59,7 @@ fifo_item_t *fifo_dequeue(fifo_t *fifo)
     return item;
 }
 
-void fifo_enqueue(fifo_t *fifo, fifo_item_t *item)
-{
+void fifo_enqueue(fifo_t *fifo, fifo_item_t *item) {
     item->next = NULL;
 
     if (fifo->last != NULL) {

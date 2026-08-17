@@ -92,4 +92,4 @@ void hal_uart_dma_receive_block(uint8_t *buffer, uint16_t length);
 }
 #endif
 
-#endif  // HAL_UART_DMA_H
+#endif // HAL_UART_DMA_H

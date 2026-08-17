@@ -51,29 +51,29 @@
 extern "C" {
 #endif
 
-#define HCI_COMMAND_HEADER_SIZE  3
-#define HCI_EVENT_HEADER_SIZE    2
-#define HCI_ACL_HEADER_SIZE      4
-#define HCI_ISO_HEADER_SIZE      4
-#define HCI_SCO_HEADER_SIZE      3
+#define HCI_COMMAND_HEADER_SIZE 3
+#define HCI_EVENT_HEADER_SIZE 2
+#define HCI_ACL_HEADER_SIZE 4
+#define HCI_ISO_HEADER_SIZE 4
+#define HCI_SCO_HEADER_SIZE 3
 
-#define HCI_COMMAND_BUFFER_SIZE  (HCI_COMMAND_HEADER_SIZE + 255)
-#define HCI_EVENT_BUFFER_SIZE    (HCI_EVENT_HEADER_SIZE + 255)
+#define HCI_COMMAND_BUFFER_SIZE (HCI_COMMAND_HEADER_SIZE + 255)
+#define HCI_EVENT_BUFFER_SIZE (HCI_EVENT_HEADER_SIZE + 255)
 
-#define HCI_ACL_PAYLOAD_SIZE     1021
-#define HCI_ACL_BUFFER_SIZE      (HCI_ACL_HEADER_SIZE + HCI_ACL_PAYLOAD_SIZE)
+#define HCI_ACL_PAYLOAD_SIZE 1021
+#define HCI_ACL_BUFFER_SIZE (HCI_ACL_HEADER_SIZE + HCI_ACL_PAYLOAD_SIZE)
 
-#define HCI_ISO_PAYLOAD_SIZE     310
-#define HCI_ISO_BUFFER_SIZE      (HCI_ISO_HEADER_SIZE + HCI_ISO_PAYLOAD_SIZE)
+#define HCI_ISO_PAYLOAD_SIZE 310
+#define HCI_ISO_BUFFER_SIZE (HCI_ISO_HEADER_SIZE + HCI_ISO_PAYLOAD_SIZE)
 
-#define HCI_SCO_BUFFER_SIZE      (HCI_SCO_HEADER_SIZE + 255)
+#define HCI_SCO_BUFFER_SIZE (HCI_SCO_HEADER_SIZE + 255)
 
 typedef enum {
     HCI_PACKET_COMMAND = 0x01,
-    HCI_PACKET_ACL     = 0x02,
-    HCI_PACKET_SCO     = 0x03,
-    HCI_PACKET_EVENT   = 0x04,
-    HCI_PACKET_ISO     = 0x05,
+    HCI_PACKET_ACL = 0x02,
+    HCI_PACKET_SCO = 0x03,
+    HCI_PACKET_EVENT = 0x04,
+    HCI_PACKET_ISO = 0x05,
 } hci_packet_type_t;
 
 typedef struct {
@@ -113,20 +113,15 @@ typedef struct {
 } hci_sco_packet_t;
 
 #if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
-_Static_assert(offsetof(hci_command_packet_t, payload) ==
-               offsetof(hci_command_packet_t, pre_buffer) + sizeof(uint8_t),
+_Static_assert(offsetof(hci_command_packet_t, payload) == offsetof(hci_command_packet_t, pre_buffer) + sizeof(uint8_t),
                "Command H4 pre-buffer must precede the payload");
-_Static_assert(offsetof(hci_event_packet_t, payload) ==
-               offsetof(hci_event_packet_t, pre_buffer) + sizeof(uint8_t),
+_Static_assert(offsetof(hci_event_packet_t, payload) == offsetof(hci_event_packet_t, pre_buffer) + sizeof(uint8_t),
                "Event H4 pre-buffer must precede the payload");
-_Static_assert(offsetof(hci_acl_packet_t, payload) ==
-               offsetof(hci_acl_packet_t, pre_buffer) + sizeof(uint8_t),
+_Static_assert(offsetof(hci_acl_packet_t, payload) == offsetof(hci_acl_packet_t, pre_buffer) + sizeof(uint8_t),
                "ACL H4 pre-buffer must precede the payload");
-_Static_assert(offsetof(hci_iso_packet_t, payload) ==
-               offsetof(hci_iso_packet_t, pre_buffer) + sizeof(uint8_t),
+_Static_assert(offsetof(hci_iso_packet_t, payload) == offsetof(hci_iso_packet_t, pre_buffer) + sizeof(uint8_t),
                "ISO H4 pre-buffer must precede the payload");
-_Static_assert(offsetof(hci_sco_packet_t, payload) ==
-               offsetof(hci_sco_packet_t, pre_buffer) + sizeof(uint8_t),
+_Static_assert(offsetof(hci_sco_packet_t, payload) == offsetof(hci_sco_packet_t, pre_buffer) + sizeof(uint8_t),
                "SCO H4 pre-buffer must precede the payload");
 #endif
 
@@ -134,4 +129,4 @@ _Static_assert(offsetof(hci_sco_packet_t, payload) ==
 }
 #endif
 
-#endif  // HCI_PACKET_H
+#endif // HCI_PACKET_H

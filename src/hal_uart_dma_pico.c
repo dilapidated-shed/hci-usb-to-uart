@@ -52,15 +52,12 @@ static int rx_dma_channel;
 static dma_channel_config rx_dma_config;
 
 // handlers
-static void dummy_handler(void)
-{
-}
+static void dummy_handler(void) {}
 
 static void (*rx_done_handler)(void) = dummy_handler;
 static void (*tx_done_handler)(void) = dummy_handler;
 
-static void hal_uart_dma_complete(void)
-{
+static void hal_uart_dma_complete(void) {
     uint32_t const interrupts = dma_hw->intr;
 
     // TX IRQ
@@ -77,16 +74,14 @@ static void hal_uart_dma_complete(void)
     }
 }
 
-static void hal_uart_dma_flush_rx(void)
-{
+static void hal_uart_dma_flush_rx(void) {
     printf("flush_rx\r\n");
     while (uart_is_readable(HAL_UART_ID)) {
-        (void) uart_getc(HAL_UART_ID);
+        (void)uart_getc(HAL_UART_ID);
     }
 }
 
-static void hal_uart_dma_configure_uart_pins(void)
-{
+static void hal_uart_dma_configure_uart_pins(void) {
     // note: UART_FUNCSEL_NUM differs based on pin number
     gpio_set_function(HAL_UART_TX_PIN, UART_FUNCSEL_NUM(HAL_UART_ID, HAL_UART_TX_PIN));
     gpio_set_function(HAL_UART_RX_PIN, UART_FUNCSEL_NUM(HAL_UART_ID, HAL_UART_RX_PIN));
@@ -94,8 +89,7 @@ static void hal_uart_dma_configure_uart_pins(void)
     gpio_set_function(HAL_UART_RTS_PIN, UART_FUNCSEL_NUM(HAL_UART_ID, HAL_UART_RTS_PIN));
 }
 
-void hal_uart_dma_init(void)
-{
+void hal_uart_dma_init(void) {
     printf("hal_uart_dma_init\r\n");
 
     // Set up our UART with a basic baud rate.
@@ -118,20 +112,20 @@ void hal_uart_dma_init(void)
 
     // Configure TX DMA Channel.
     tx_dma_channel = dma_claim_unused_channel(true);
-    tx_dma_config = dma_channel_get_default_config(tx_dma_channel);                  // Default configs
-    channel_config_set_transfer_data_size(&tx_dma_config, DMA_SIZE_8);               // 8-bit transfers
-    channel_config_set_read_increment(&tx_dma_config, true);                         // yes read incrementing
-    channel_config_set_write_increment(&tx_dma_config, false);                       // no write incrementing
+    tx_dma_config = dma_channel_get_default_config(tx_dma_channel);                // Default configs
+    channel_config_set_transfer_data_size(&tx_dma_config, DMA_SIZE_8);             // 8-bit transfers
+    channel_config_set_read_increment(&tx_dma_config, true);                       // yes read incrementing
+    channel_config_set_write_increment(&tx_dma_config, false);                     // no write incrementing
     channel_config_set_dreq(&tx_dma_config, uart_get_dreq_num(HAL_UART_ID, true)); // triggered by UART TX requests
     dma_channel_set_write_addr(tx_dma_channel, &uart_get_hw(HAL_UART_ID)->dr, false);
     dma_channel_set_config(tx_dma_channel, &tx_dma_config, false);
 
     // Configure RX DMA Channel.
     rx_dma_channel = dma_claim_unused_channel(true);
-    rx_dma_config = dma_channel_get_default_config(rx_dma_channel);                  // Default configs
-    channel_config_set_transfer_data_size(&rx_dma_config, DMA_SIZE_8);               // 8-bit transfers
-    channel_config_set_read_increment(&rx_dma_config, false);                        // no read incrementing
-    channel_config_set_write_increment(&rx_dma_config, true);                        // yes write incrementing
+    rx_dma_config = dma_channel_get_default_config(rx_dma_channel);                 // Default configs
+    channel_config_set_transfer_data_size(&rx_dma_config, DMA_SIZE_8);              // 8-bit transfers
+    channel_config_set_read_increment(&rx_dma_config, false);                       // no read incrementing
+    channel_config_set_write_increment(&rx_dma_config, true);                       // yes write incrementing
     channel_config_set_dreq(&rx_dma_config, uart_get_dreq_num(HAL_UART_ID, false)); // triggered by UART RX requests
     dma_channel_set_read_addr(rx_dma_channel, &uart_get_hw(HAL_UART_ID)->dr, false);
     dma_channel_set_config(rx_dma_channel, &rx_dma_config, false);
@@ -143,31 +137,26 @@ void hal_uart_dma_init(void)
     irq_set_enabled(DMA_IRQ_0, true);
 }
 
-void hal_uart_dma_set_block_received(void (*callback)(void))
-{
+void hal_uart_dma_set_block_received(void (*callback)(void)) {
     rx_done_handler = callback != NULL ? callback : dummy_handler;
 }
 
-void hal_uart_dma_set_block_sent(void (*callback)(void))
-{
+void hal_uart_dma_set_block_sent(void (*callback)(void)) {
     tx_done_handler = callback != NULL ? callback : dummy_handler;
 }
 
-int hal_uart_dma_set_baud(uint32_t baud)
-{
-    printf("UART DMA set baud %lu\r\n", (unsigned long) baud);
-    return (int) uart_set_baudrate(HAL_UART_ID, baud);
+int hal_uart_dma_set_baud(uint32_t baud) {
+    printf("UART DMA set baud %lu\r\n", (unsigned long)baud);
+    return (int)uart_set_baudrate(HAL_UART_ID, baud);
 }
 
-void hal_uart_dma_send_block(const uint8_t *buffer, uint16_t length)
-{
+void hal_uart_dma_send_block(const uint8_t *buffer, uint16_t length) {
     // Set buffer and start.
     dma_channel_set_read_addr(tx_dma_channel, buffer, false);
     dma_channel_set_trans_count(tx_dma_channel, length, true);
 }
 
-void hal_uart_dma_receive_block(uint8_t *buffer, uint16_t length)
-{
+void hal_uart_dma_receive_block(uint8_t *buffer, uint16_t length) {
     // Set buffer and start.
     dma_channel_set_write_addr(rx_dma_channel, buffer, false);
     dma_channel_set_trans_count(rx_dma_channel, length, true);
