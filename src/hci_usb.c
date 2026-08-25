@@ -202,13 +202,11 @@ static void hci_usb_kick_event_rx(void) {
     if (packet == NULL) {
         return;
     }
-    hci_event_packet_t *hci_event = (hci_event_packet_t *)packet;
-
     tuh_xfer_t xfer = {
         .daddr = hci_usb_daddr,
         .ep_addr = hci_usb_controller.event_in_addr,
-        .buflen = HCI_EVENT_BUFFER_SIZE,
-        .buffer = &hci_event->payload[0],
+        .buflen = hci_packet_capacity(packet),
+        .buffer = hci_packet_payload(packet),
         .complete_cb = hci_usb_event_transfer_complete,
         .user_data = (uintptr_t)packet,
     };
@@ -228,13 +226,11 @@ static void hci_usb_kick_acl_rx(void) {
     if (packet == NULL) {
         return;
     }
-    hci_acl_packet_t *hci_acl = (hci_acl_packet_t *)packet;
-
     tuh_xfer_t xfer = {
         .daddr = hci_usb_daddr,
         .ep_addr = hci_usb_controller.acl_in_addr,
-        .buflen = HCI_ACL_BUFFER_SIZE,
-        .buffer = &hci_acl->payload[0],
+        .buflen = hci_packet_capacity(packet),
+        .buffer = hci_packet_payload(packet),
         .complete_cb = hci_usb_acl_in_transfer_complete,
         .user_data = (uintptr_t)packet,
     };
@@ -258,7 +254,6 @@ static void hci_usb_kick_tx(void) {
     hci_usb_tx_packet = packet;
     switch (packet->type) {
     case HCI_PACKET_COMMAND: {
-        hci_command_packet_t *hci_command = (hci_command_packet_t *)packet;
         static tusb_control_request_t request;
         request.bmRequestType_bit.recipient = TUSB_REQ_RCPT_INTERFACE;
         request.bmRequestType_bit.type = TUSB_REQ_TYPE_CLASS;
@@ -272,7 +267,7 @@ static void hci_usb_kick_tx(void) {
             .daddr = hci_usb_daddr,
             .ep_addr = 0,
             .setup = &request,
-            .buffer = &hci_command->payload[0],
+            .buffer = hci_packet_payload(packet),
             .complete_cb = hci_usb_tx_transfer_complete,
             .user_data = (uintptr_t)packet,
         };
@@ -283,12 +278,11 @@ static void hci_usb_kick_tx(void) {
     }
 
     case HCI_PACKET_ACL: {
-        hci_acl_packet_t *hci_acl = (hci_acl_packet_t *)packet;
         tuh_xfer_t xfer = {
             .daddr = hci_usb_daddr,
             .ep_addr = hci_usb_controller.acl_out_addr,
             .buflen = packet->len,
-            .buffer = &hci_acl->payload[0],
+            .buffer = hci_packet_payload(packet),
             .complete_cb = hci_usb_tx_transfer_complete,
             .user_data = (uintptr_t)packet,
         };

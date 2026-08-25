@@ -64,26 +64,7 @@ HCI_USB_BUFFER
 // helper
 #ifdef ENABLE_HCI_DUMP
 static void hci_bridge_dump_packet(const hci_packet_buffer_t *packet, bool incoming) {
-    const uint8_t *payload = NULL;
-    switch (packet->type) {
-    case HCI_PACKET_COMMAND:
-        payload = &((hci_command_packet_t *)packet)->payload[0];
-        break;
-    case HCI_PACKET_EVENT:
-        payload = &((hci_event_packet_t *)packet)->payload[0];
-        break;
-    case HCI_PACKET_ACL:
-        payload = &((hci_acl_packet_t *)packet)->payload[0];
-        break;
-    case HCI_PACKET_ISO:
-        payload = &((hci_iso_packet_t *)packet)->payload[0];
-        break;
-    case HCI_PACKET_SCO:
-        payload = &((hci_sco_packet_t *)packet)->payload[0];
-        break;
-    default:
-        break;
-    }
+    const uint8_t *payload = hci_packet_payload_const(packet);
 
     uint32_t const time_ms = board_millis();
     uint32_t const seconds = time_ms / 1000u;

@@ -106,23 +106,6 @@ static fifo_t *hci_uart_rx_fifo_for_type(hci_packet_type_t type) {
     }
 }
 
-static uint8_t *hci_uart_packet_payload(hci_packet_buffer_t *packet) {
-    switch (packet->type) {
-    case HCI_PACKET_COMMAND:
-        return &((hci_command_packet_t *)packet)->payload[0];
-    case HCI_PACKET_EVENT:
-        return &((hci_event_packet_t *)packet)->payload[0];
-    case HCI_PACKET_ACL:
-        return &((hci_acl_packet_t *)packet)->payload[0];
-    case HCI_PACKET_ISO:
-        return &((hci_iso_packet_t *)packet)->payload[0];
-    case HCI_PACKET_SCO:
-        return &((hci_sco_packet_t *)packet)->payload[0];
-    default:
-        return NULL;
-    }
-}
-
 static uint16_t hci_uart_header_size_for_type(hci_packet_type_t type) {
     switch (type) {
     case HCI_PACKET_COMMAND:
@@ -156,18 +139,12 @@ static uint16_t hci_uart_payload_size(hci_packet_buffer_t *packet) {
 }
 
 static bool hci_uart_payload_size_valid(hci_packet_buffer_t *packet, uint16_t payload_size) {
-    switch (packet->type) {
-    case HCI_PACKET_COMMAND:
-        return payload_size <= HCI_COMMAND_BUFFER_SIZE - HCI_COMMAND_HEADER_SIZE;
-    case HCI_PACKET_ACL:
-        return payload_size <= HCI_ACL_BUFFER_SIZE - HCI_ACL_HEADER_SIZE;
-    case HCI_PACKET_ISO:
-        return payload_size <= HCI_ISO_BUFFER_SIZE - HCI_ISO_HEADER_SIZE;
-    case HCI_PACKET_SCO:
-        return payload_size <= HCI_SCO_BUFFER_SIZE - HCI_SCO_HEADER_SIZE;
-    default:
+    uint16_t const header_size = hci_uart_header_size_for_type(packet->type);
+    uint16_t const capacity = hci_packet_capacity(packet);
+    if (header_size == 0 || capacity < header_size) {
         return false;
     }
+    return payload_size <= capacity - header_size;
 }
 
 static void hci_uart_block_received(void) { hci_uart_rx_block_received = true; }
@@ -194,7 +171,7 @@ static void hci_uart_prepare_rx_packet(void) {
         return;
     }
 
-    uint8_t *payload = hci_uart_packet_payload(hci_uart_rx_packet);
+    uint8_t *payload = hci_packet_payload(hci_uart_rx_packet);
     for (uint16_t i = 0; i < hci_uart_rx_header_size; i++) {
         payload[i] = hci_uart_rx_header[i];
     }
@@ -230,7 +207,7 @@ static void hci_uart_kick_rx(void) {
         break;
 
     case HCI_UART_RX_W4_PAYLOAD: {
-        uint8_t *payload = hci_uart_packet_payload(hci_uart_rx_packet);
+        uint8_t *payload = hci_packet_payload(hci_uart_rx_packet);
         hci_uart_rx_active = true;
         hal_uart_dma_receive_block(&payload[hci_uart_rx_header_size], hci_uart_payload_size(hci_uart_rx_packet));
         break;
@@ -251,48 +228,16 @@ static void hci_uart_kick_tx(void) {
         return;
     }
 
-    hci_uart_tx_state = HCI_UART_TX_W4_PACKET_SENT;
-    switch (hci_uart_tx_packet->type) {
-    case HCI_PACKET_COMMAND: {
-        hci_command_packet_t *hci_command = (hci_command_packet_t *)hci_uart_tx_packet;
-        hci_command->pre_buffer = HCI_PACKET_COMMAND;
-        hal_uart_dma_send_block(&hci_command->pre_buffer, hci_command->packet.len + 1);
-        return;
-    }
-
-    case HCI_PACKET_EVENT: {
-        hci_event_packet_t *hci_event = (hci_event_packet_t *)hci_uart_tx_packet;
-        hci_event->pre_buffer = HCI_PACKET_EVENT;
-        hal_uart_dma_send_block(&hci_event->pre_buffer, hci_event->packet.len + 1);
-        return;
-    }
-
-    case HCI_PACKET_ACL: {
-        hci_acl_packet_t *hci_acl = (hci_acl_packet_t *)hci_uart_tx_packet;
-        hci_acl->pre_buffer = HCI_PACKET_ACL;
-        hal_uart_dma_send_block(&hci_acl->pre_buffer, hci_acl->packet.len + 1);
-        return;
-    }
-
-    case HCI_PACKET_ISO: {
-        hci_iso_packet_t *hci_iso = (hci_iso_packet_t *)hci_uart_tx_packet;
-        hci_iso->pre_buffer = HCI_PACKET_ISO;
-        hal_uart_dma_send_block(&hci_iso->pre_buffer, hci_iso->packet.len + 1);
-        return;
-    }
-
-    case HCI_PACKET_SCO: {
-        hci_sco_packet_t *hci_sco = (hci_sco_packet_t *)hci_uart_tx_packet;
-        hci_sco->pre_buffer = HCI_PACKET_SCO;
-        hal_uart_dma_send_block(&hci_sco->pre_buffer, hci_sco->packet.len + 1);
-        return;
-    }
-
-    default:
+    uint8_t *pre_buffer = hci_packet_pre_buffer(hci_uart_tx_packet);
+    if (pre_buffer == NULL || hci_packet_payload(hci_uart_tx_packet) == NULL) {
         hci_uart_tx_packet = NULL;
         hci_uart_tx_state = HCI_UART_TX_IDLE;
         return;
     }
+
+    *pre_buffer = hci_uart_tx_packet->type;
+    hci_uart_tx_state = HCI_UART_TX_W4_PACKET_SENT;
+    hal_uart_dma_send_block(pre_buffer, hci_uart_tx_packet->len + 1);
 }
 
 static void hci_uart_kick(void) {
@@ -400,7 +345,7 @@ void hci_uart_add_packet(hci_packet_buffer_t *packet) {
 }
 
 bool hci_uart_send_packet(hci_packet_buffer_t *packet) {
-    if (!hci_uart_initialized || packet == NULL || hci_uart_packet_payload(packet) == NULL) {
+    if (!hci_uart_initialized || packet == NULL || hci_packet_payload(packet) == NULL) {
         return false;
     }
 
