@@ -69,11 +69,8 @@ static uint8_t hci_usb_daddr = HCI_USB_INVALID_ADDRESS;
 static bool hci_usb_initialized;
 static bool hci_usb_controller_active;
 
-// Receive buffer pools
-static fifo_t hci_usb_event_rx_fifo;
-static fifo_t hci_usb_acl_rx_fifo;
-static fifo_t hci_usb_iso_rx_fifo;
-static fifo_t hci_usb_sco_rx_fifo;
+// Receive buffer pools, indexed by HCI packet type.
+static fifo_t hci_usb_rx_fifos[HCI_PACKET_TYPE_COUNT];
 
 // Send buffer queue
 static fifo_t hci_usb_tx_fifo;
@@ -84,6 +81,13 @@ static hci_packet_t *hci_usb_acl_rx_packet;
 static hci_packet_t *hci_usb_tx_packet;
 
 static void hci_usb_kick(void);
+
+static fifo_t *hci_usb_rx_fifo_for_type(hci_packet_type_t type) {
+    if (type < HCI_PACKET_ACL || type >= HCI_PACKET_TYPE_COUNT) {
+        return NULL;
+    }
+    return &hci_usb_rx_fifos[type];
+}
 
 static bool hci_usb_controller_usable(void) {
     return hci_usb_controller.hci_interface_number != HCI_USB_INVALID_ADDRESS &&
@@ -166,7 +170,7 @@ static void hci_usb_event_transfer_complete(tuh_xfer_t *xfer) {
         hci_usb_callbacks->packet_received(packet, hci_usb_callbacks->context);
     } else {
         packet->len = 0;
-        fifo_enqueue(&hci_usb_event_rx_fifo, &packet->item);
+        fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_EVENT], &packet->item);
     }
     hci_usb_kick();
 }
@@ -180,7 +184,7 @@ static void hci_usb_acl_in_transfer_complete(tuh_xfer_t *xfer) {
         hci_usb_callbacks->packet_received(packet, hci_usb_callbacks->context);
     } else {
         packet->len = 0;
-        fifo_enqueue(&hci_usb_acl_rx_fifo, &packet->item);
+        fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_ACL], &packet->item);
     }
     hci_usb_kick();
 }
@@ -198,7 +202,7 @@ static void hci_usb_kick_event_rx(void) {
         return;
     }
 
-    hci_packet_t *packet = (hci_packet_t *)fifo_dequeue(&hci_usb_event_rx_fifo);
+    hci_packet_t *packet = (hci_packet_t *)fifo_dequeue(&hci_usb_rx_fifos[HCI_PACKET_EVENT]);
     if (packet == NULL) {
         return;
     }
@@ -213,7 +217,7 @@ static void hci_usb_kick_event_rx(void) {
     hci_usb_event_rx_packet = packet;
     if (!tuh_edpt_xfer(&xfer)) {
         hci_usb_event_rx_packet = NULL;
-        fifo_enqueue(&hci_usb_event_rx_fifo, &packet->item);
+        fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_EVENT], &packet->item);
     }
 }
 
@@ -222,7 +226,7 @@ static void hci_usb_kick_acl_rx(void) {
         return;
     }
 
-    hci_packet_t *packet = (hci_packet_t *)fifo_dequeue(&hci_usb_acl_rx_fifo);
+    hci_packet_t *packet = (hci_packet_t *)fifo_dequeue(&hci_usb_rx_fifos[HCI_PACKET_ACL]);
     if (packet == NULL) {
         return;
     }
@@ -237,7 +241,7 @@ static void hci_usb_kick_acl_rx(void) {
     hci_usb_acl_rx_packet = packet;
     if (!tuh_edpt_xfer(&xfer)) {
         hci_usb_acl_rx_packet = NULL;
-        fifo_enqueue(&hci_usb_acl_rx_fifo, &packet->item);
+        fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_ACL], &packet->item);
     }
 }
 
@@ -370,10 +374,9 @@ void hci_usb_init(const hci_usb_callbacks_t *callbacks) {
     hci_usb_daddr = HCI_USB_INVALID_ADDRESS;
     hci_usb_controller_active = false;
 
-    fifo_init(&hci_usb_event_rx_fifo);
-    fifo_init(&hci_usb_acl_rx_fifo);
-    fifo_init(&hci_usb_iso_rx_fifo);
-    fifo_init(&hci_usb_sco_rx_fifo);
+    for (uint8_t type = HCI_PACKET_COMMAND; type < HCI_PACKET_TYPE_COUNT; type++) {
+        fifo_init(&hci_usb_rx_fifos[type]);
+    }
     fifo_init(&hci_usb_tx_fifo);
 
     hci_usb_event_rx_packet = NULL;
@@ -392,21 +395,8 @@ void hci_usb_add_packet(hci_packet_t *packet) {
         return;
     }
 
-    fifo_t *fifo = NULL;
-    switch (packet->type) {
-    case HCI_PACKET_EVENT:
-        fifo = &hci_usb_event_rx_fifo;
-        break;
-    case HCI_PACKET_ACL:
-        fifo = &hci_usb_acl_rx_fifo;
-        break;
-    case HCI_PACKET_ISO:
-        fifo = &hci_usb_iso_rx_fifo;
-        break;
-    case HCI_PACKET_SCO:
-        fifo = &hci_usb_sco_rx_fifo;
-        break;
-    default:
+    fifo_t *fifo = hci_usb_rx_fifo_for_type(packet->type);
+    if (fifo == NULL) {
         return;
     }
 
@@ -478,11 +468,11 @@ void tuh_umount_cb(uint8_t daddr) {
     hci_usb_daddr = HCI_USB_INVALID_ADDRESS;
 
     if (hci_usb_event_rx_packet != NULL) {
-        fifo_enqueue(&hci_usb_event_rx_fifo, &hci_usb_event_rx_packet->item);
+        fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_EVENT], &hci_usb_event_rx_packet->item);
         hci_usb_event_rx_packet = NULL;
     }
     if (hci_usb_acl_rx_packet != NULL) {
-        fifo_enqueue(&hci_usb_acl_rx_fifo, &hci_usb_acl_rx_packet->item);
+        fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_ACL], &hci_usb_acl_rx_packet->item);
         hci_usb_acl_rx_packet = NULL;
     }
     if (hci_usb_tx_packet != NULL) {

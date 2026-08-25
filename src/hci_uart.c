@@ -67,11 +67,8 @@ typedef enum {
 static hci_uart_callbacks_t const *hci_uart_callbacks;
 static bool hci_uart_initialized;
 
-// Receive packet pools, selected by the H4 packet type.
-static fifo_t hci_uart_command_rx_fifo;
-static fifo_t hci_uart_acl_rx_fifo;
-static fifo_t hci_uart_iso_rx_fifo;
-static fifo_t hci_uart_sco_rx_fifo;
+// Receive packet pools, indexed by H4 packet type.
+static fifo_t hci_uart_rx_fifos[HCI_PACKET_TYPE_COUNT];
 
 // Send packets share one FIFO to preserve their order.
 static fifo_t hci_uart_tx_fifo;
@@ -93,18 +90,10 @@ static volatile bool hci_uart_tx_block_sent;
 static void hci_uart_kick(void);
 
 static fifo_t *hci_uart_rx_fifo_for_type(hci_packet_type_t type) {
-    switch (type) {
-    case HCI_PACKET_COMMAND:
-        return &hci_uart_command_rx_fifo;
-    case HCI_PACKET_ACL:
-        return &hci_uart_acl_rx_fifo;
-    case HCI_PACKET_ISO:
-        return &hci_uart_iso_rx_fifo;
-    case HCI_PACKET_SCO:
-        return &hci_uart_sco_rx_fifo;
-    default:
+    if (type < HCI_PACKET_COMMAND || type >= HCI_PACKET_TYPE_COUNT || type == HCI_PACKET_EVENT) {
         return NULL;
     }
+    return &hci_uart_rx_fifos[type];
 }
 
 static uint16_t hci_uart_header_size_for_type(hci_packet_type_t type) {
@@ -292,10 +281,9 @@ void hci_uart_init(const hci_uart_callbacks_t *callbacks) {
 
     hci_uart_callbacks = callbacks;
     hci_uart_initialized = true;
-    fifo_init(&hci_uart_command_rx_fifo);
-    fifo_init(&hci_uart_acl_rx_fifo);
-    fifo_init(&hci_uart_iso_rx_fifo);
-    fifo_init(&hci_uart_sco_rx_fifo);
+    for (uint8_t type = HCI_PACKET_COMMAND; type < HCI_PACKET_TYPE_COUNT; type++) {
+        fifo_init(&hci_uart_rx_fifos[type]);
+    }
     fifo_init(&hci_uart_tx_fifo);
     hci_uart_reset_rx_state();
     hci_uart_rx_block_received = false;

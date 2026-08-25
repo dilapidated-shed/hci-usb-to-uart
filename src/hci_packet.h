@@ -74,6 +74,7 @@ typedef enum {
     HCI_PACKET_SCO = 0x03,
     HCI_PACKET_EVENT = 0x04,
     HCI_PACKET_ISO = 0x05,
+    HCI_PACKET_TYPE_COUNT = HCI_PACKET_ISO + 1,
 } hci_packet_type_t;
 
 /**
