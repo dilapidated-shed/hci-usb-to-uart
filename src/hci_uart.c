@@ -47,6 +47,7 @@
 
 #include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "fifo.h"
 #include "hal_uart_dma.h"
@@ -172,9 +173,7 @@ static void hci_uart_prepare_rx_packet(void) {
     }
 
     uint8_t *payload = hci_uart_rx_packet->payload;
-    for (uint16_t i = 0; i < hci_uart_rx_header_size; i++) {
-        payload[i] = hci_uart_rx_header[i];
-    }
+    memcpy(payload, hci_uart_rx_header, hci_uart_rx_header_size);
 
     uint16_t const payload_size = hci_uart_payload_size(hci_uart_rx_packet);
     if (!hci_uart_payload_size_valid(hci_uart_rx_packet, payload_size)) {
