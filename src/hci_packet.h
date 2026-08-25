@@ -94,35 +94,46 @@ typedef struct {
     uint8_t payload[];
 } hci_packet_t;
 
+/**
+ * @brief Fixed-size prefix used only to align hci_packet_t backing storage.
+ *
+ * Its members match the non-flexible portion of hci_packet_t. A union that
+ * includes this type is therefore aligned suitably for an hci_packet_t
+ * without requiring C11's _Alignas.
+ */
+typedef struct {
+    fifo_item_t item;
+    hci_packet_type_t type;
+    uint16_t len;
+    uint16_t capacity;
+    uint8_t pre_buffer;
+} hci_packet_storage_alignment_t;
+
 /** @brief Number of bytes required for a packet with the given payload capacity. */
 #define HCI_PACKET_STORAGE_SIZE(payload_capacity) (offsetof(hci_packet_t, payload) + (payload_capacity))
 
 /**
- * @brief Declare aligned fixed-capacity backing storage for an hci_packet_t.
+ * @brief Declare fixed-capacity backing storage for an hci_packet_t.
  *
  * Use HCI_PACKET_FROM_STORAGE(name) to obtain the packet pointer. The
  * storage declaration is intentionally separate from hci_packet_t so the
  * packet interface remains independent of its payload capacity.
  */
-#if defined(__cplusplus)
 #define HCI_PACKET_STORAGE(name, payload_capacity)                                                                     \
-    alignas(hci_packet_t) uint8_t name[HCI_PACKET_STORAGE_SIZE(payload_capacity)]
-#else
-#define HCI_PACKET_STORAGE(name, payload_capacity)                                                                     \
-    _Alignas(hci_packet_t) uint8_t name[HCI_PACKET_STORAGE_SIZE(payload_capacity)]
-#endif
+    union {                                                                                                            \
+        hci_packet_storage_alignment_t alignment;                                                                      \
+        uint8_t bytes[HCI_PACKET_STORAGE_SIZE(payload_capacity)];                                                      \
+    } name
 
-/** @brief Declare an aligned fixed-capacity array of hci_packet_t backing storage. */
-#if defined(__cplusplus)
+/** @brief Declare a fixed-capacity array of hci_packet_t backing storage. */
 #define HCI_PACKET_STORAGE_ARRAY(name, payload_capacity, count)                                                        \
-    alignas(hci_packet_t) uint8_t name[count][HCI_PACKET_STORAGE_SIZE(payload_capacity)]
-#else
-#define HCI_PACKET_STORAGE_ARRAY(name, payload_capacity, count)                                                        \
-    _Alignas(hci_packet_t) uint8_t name[count][HCI_PACKET_STORAGE_SIZE(payload_capacity)]
-#endif
+    union {                                                                                                            \
+        hci_packet_storage_alignment_t alignment;                                                                      \
+        uint8_t bytes[HCI_PACKET_STORAGE_SIZE(payload_capacity)];                                                      \
+    } name[count]
 
 /** @brief Get an hci_packet_t pointer from HCI_PACKET_STORAGE backing storage. */
-#define HCI_PACKET_FROM_STORAGE(storage) ((hci_packet_t *)(void *)(storage))
+#define HCI_PACKET_FROM_STORAGE(storage) ((hci_packet_t *)(void *)(storage).bytes)
 
 #if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
 _Static_assert(offsetof(hci_packet_t, payload) == offsetof(hci_packet_t, pre_buffer) + sizeof(uint8_t),
