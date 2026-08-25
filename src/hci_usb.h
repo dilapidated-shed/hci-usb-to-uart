@@ -51,7 +51,7 @@ extern "C" {
 #endif
 
 typedef void (*hci_usb_controller_callback_t)(void *context);
-typedef void (*hci_usb_packet_received_callback_t)(hci_packet_buffer_t *packet, void *context);
+typedef void (*hci_usb_packet_received_callback_t)(hci_packet_t *packet, void *context);
 
 typedef enum {
     HCI_USB_STATUS_SUCCESS,
@@ -59,7 +59,7 @@ typedef enum {
     HCI_USB_STATUS_CANCELLED,
 } hci_usb_status_t;
 
-typedef void (*hci_usb_packet_sent_callback_t)(hci_packet_buffer_t *packet, hci_usb_status_t status, void *context);
+typedef void (*hci_usb_packet_sent_callback_t)(hci_packet_t *packet, hci_usb_status_t status, void *context);
 
 typedef struct {
     hci_usb_controller_callback_t controller_mounted;
@@ -83,10 +83,10 @@ void hci_usb_init(const hci_usb_callbacks_t *callbacks);
  * the USB HCI transport until it invokes packet_received with the filled
  * buffer. Supplying no more buffers for a type pauses its USB IN transfers.
  *
- * @param packet Empty packet buffer with its type set to Event, ACL, SCO, or
- *        ISO. Command packets are controller-bound and are not accepted.
+ * @param packet Empty packet with its type set to Event, ACL, SCO, or ISO.
+ *        Command packets are controller-bound and are not accepted.
  */
-void hci_usb_add_packet(hci_packet_buffer_t *packet);
+void hci_usb_add_packet(hci_packet_t *packet);
 
 /**
  * @brief Send a packet to the Bluetooth controller.
@@ -99,10 +99,10 @@ void hci_usb_add_packet(hci_packet_buffer_t *packet);
  * packet_sent reports transport completion; HCI Command Complete and Command
  * Status events report command processing by the controller.
  *
- * @param packet Packet buffer with a Command, ACL, SCO, or ISO packet.
+ * @param packet Packet with a Command, ACL, SCO, or ISO type.
  * @return true if the transport accepted the packet, otherwise false.
  */
-bool hci_usb_send_packet(hci_packet_buffer_t *packet);
+bool hci_usb_send_packet(hci_packet_t *packet);
 
 /**
  * @brief Process USB host events and transport state.

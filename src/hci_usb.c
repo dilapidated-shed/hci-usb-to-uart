@@ -79,9 +79,9 @@ static fifo_t hci_usb_sco_rx_fifo;
 static fifo_t hci_usb_tx_fifo;
 
 // Active transfers
-static hci_packet_buffer_t *hci_usb_event_rx_packet;
-static hci_packet_buffer_t *hci_usb_acl_rx_packet;
-static hci_packet_buffer_t *hci_usb_tx_packet;
+static hci_packet_t *hci_usb_event_rx_packet;
+static hci_packet_t *hci_usb_acl_rx_packet;
+static hci_packet_t *hci_usb_tx_packet;
 
 static void hci_usb_kick(void);
 
@@ -158,7 +158,7 @@ static void hci_usb_find_endpoints(tusb_desc_configuration_t const *configuratio
 }
 
 static void hci_usb_event_transfer_complete(tuh_xfer_t *xfer) {
-    hci_packet_buffer_t *packet = (hci_packet_buffer_t *)xfer->user_data;
+    hci_packet_t *packet = (hci_packet_t *)xfer->user_data;
     hci_usb_event_rx_packet = NULL;
 
     if (xfer->result == XFER_RESULT_SUCCESS) {
@@ -172,7 +172,7 @@ static void hci_usb_event_transfer_complete(tuh_xfer_t *xfer) {
 }
 
 static void hci_usb_acl_in_transfer_complete(tuh_xfer_t *xfer) {
-    hci_packet_buffer_t *packet = (hci_packet_buffer_t *)xfer->user_data;
+    hci_packet_t *packet = (hci_packet_t *)xfer->user_data;
     hci_usb_acl_rx_packet = NULL;
 
     if (xfer->result == XFER_RESULT_SUCCESS) {
@@ -186,7 +186,7 @@ static void hci_usb_acl_in_transfer_complete(tuh_xfer_t *xfer) {
 }
 
 static void hci_usb_tx_transfer_complete(tuh_xfer_t *xfer) {
-    hci_packet_buffer_t *packet = (hci_packet_buffer_t *)xfer->user_data;
+    hci_packet_t *packet = (hci_packet_t *)xfer->user_data;
     hci_usb_tx_packet = NULL;
     hci_usb_status_t status = xfer->result == XFER_RESULT_SUCCESS ? HCI_USB_STATUS_SUCCESS : HCI_USB_STATUS_FAILED;
     hci_usb_callbacks->packet_sent(packet, status, hci_usb_callbacks->context);
@@ -198,7 +198,7 @@ static void hci_usb_kick_event_rx(void) {
         return;
     }
 
-    hci_packet_buffer_t *packet = (hci_packet_buffer_t *)fifo_dequeue(&hci_usb_event_rx_fifo);
+    hci_packet_t *packet = (hci_packet_t *)fifo_dequeue(&hci_usb_event_rx_fifo);
     if (packet == NULL) {
         return;
     }
@@ -206,7 +206,7 @@ static void hci_usb_kick_event_rx(void) {
         .daddr = hci_usb_daddr,
         .ep_addr = hci_usb_controller.event_in_addr,
         .buflen = hci_packet_capacity(packet),
-        .buffer = hci_packet_payload(packet),
+        .buffer = packet->payload,
         .complete_cb = hci_usb_event_transfer_complete,
         .user_data = (uintptr_t)packet,
     };
@@ -222,7 +222,7 @@ static void hci_usb_kick_acl_rx(void) {
         return;
     }
 
-    hci_packet_buffer_t *packet = (hci_packet_buffer_t *)fifo_dequeue(&hci_usb_acl_rx_fifo);
+    hci_packet_t *packet = (hci_packet_t *)fifo_dequeue(&hci_usb_acl_rx_fifo);
     if (packet == NULL) {
         return;
     }
@@ -230,7 +230,7 @@ static void hci_usb_kick_acl_rx(void) {
         .daddr = hci_usb_daddr,
         .ep_addr = hci_usb_controller.acl_in_addr,
         .buflen = hci_packet_capacity(packet),
-        .buffer = hci_packet_payload(packet),
+        .buffer = packet->payload,
         .complete_cb = hci_usb_acl_in_transfer_complete,
         .user_data = (uintptr_t)packet,
     };
@@ -246,7 +246,7 @@ static void hci_usb_kick_tx(void) {
         return;
     }
 
-    hci_packet_buffer_t *packet = (hci_packet_buffer_t *)fifo_dequeue(&hci_usb_tx_fifo);
+    hci_packet_t *packet = (hci_packet_t *)fifo_dequeue(&hci_usb_tx_fifo);
     if (packet == NULL) {
         return;
     }
@@ -267,7 +267,7 @@ static void hci_usb_kick_tx(void) {
             .daddr = hci_usb_daddr,
             .ep_addr = 0,
             .setup = &request,
-            .buffer = hci_packet_payload(packet),
+            .buffer = packet->payload,
             .complete_cb = hci_usb_tx_transfer_complete,
             .user_data = (uintptr_t)packet,
         };
@@ -282,7 +282,7 @@ static void hci_usb_kick_tx(void) {
             .daddr = hci_usb_daddr,
             .ep_addr = hci_usb_controller.acl_out_addr,
             .buflen = packet->len,
-            .buffer = hci_packet_payload(packet),
+            .buffer = packet->payload,
             .complete_cb = hci_usb_tx_transfer_complete,
             .user_data = (uintptr_t)packet,
         };
@@ -350,8 +350,8 @@ static void hci_usb_handle_device_descriptor(tuh_xfer_t *xfer) {
 }
 
 static void hci_usb_cancel_fifo(fifo_t *fifo) {
-    hci_packet_buffer_t *packet;
-    while ((packet = (hci_packet_buffer_t *)fifo_dequeue(fifo)) != NULL) {
+    hci_packet_t *packet;
+    while ((packet = (hci_packet_t *)fifo_dequeue(fifo)) != NULL) {
         hci_usb_status_t status = HCI_USB_STATUS_CANCELLED;
         hci_usb_callbacks->packet_sent(packet, status, hci_usb_callbacks->context);
     }
@@ -387,7 +387,7 @@ void hci_usb_init(const hci_usb_callbacks_t *callbacks) {
     hci_usb_initialized = true;
 }
 
-void hci_usb_add_packet(hci_packet_buffer_t *packet) {
+void hci_usb_add_packet(hci_packet_t *packet) {
     if (!hci_usb_initialized) {
         return;
     }
@@ -415,7 +415,7 @@ void hci_usb_add_packet(hci_packet_buffer_t *packet) {
     hci_usb_kick();
 }
 
-bool hci_usb_send_packet(hci_packet_buffer_t *packet) {
+bool hci_usb_send_packet(hci_packet_t *packet) {
     if (!hci_usb_initialized || !hci_usb_controller_active) {
         return false;
     }
@@ -485,7 +485,7 @@ void tuh_umount_cb(uint8_t daddr) {
         hci_usb_acl_rx_packet = NULL;
     }
     if (hci_usb_tx_packet != NULL) {
-        hci_packet_buffer_t *packet = hci_usb_tx_packet;
+        hci_packet_t *packet = hci_usb_tx_packet;
         hci_usb_status_t status = HCI_USB_STATUS_CANCELLED;
         hci_usb_callbacks->packet_sent(packet, status, hci_usb_callbacks->context);
         hci_usb_tx_packet = NULL;

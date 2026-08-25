@@ -50,8 +50,8 @@
 extern "C" {
 #endif
 
-typedef void (*hci_uart_packet_received_callback_t)(hci_packet_buffer_t *packet, void *context);
-typedef void (*hci_uart_packet_sent_callback_t)(hci_packet_buffer_t *packet, void *context);
+typedef void (*hci_uart_packet_received_callback_t)(hci_packet_t *packet, void *context);
+typedef void (*hci_uart_packet_sent_callback_t)(hci_packet_t *packet, void *context);
 
 typedef struct {
     hci_uart_packet_received_callback_t packet_received;
@@ -78,10 +78,10 @@ void hci_uart_dump_config(void);
  * packet_received with the filled buffer. Supplying no more buffers pauses
  * reception after the current H4 packet.
  *
- * @param packet Empty packet buffer with its type set to Command, ACL, SCO,
- *        or ISO. The type selects the receive FIFO and packet-buffer capacity.
+ * @param packet Empty packet with its type set to Command, ACL, SCO, or ISO.
+ *        The type selects the receive FIFO and payload capacity.
  */
-void hci_uart_add_packet(hci_packet_buffer_t *packet);
+void hci_uart_add_packet(hci_packet_t *packet);
 
 /**
  * @brief Send a packet to the Bluetooth host.
@@ -91,10 +91,10 @@ void hci_uart_add_packet(hci_packet_buffer_t *packet);
  * UART HCI transport until it invokes packet_sent. A false return leaves
  * ownership with the caller.
  *
- * @param packet Packet buffer with a Command, Event, ACL, SCO, or ISO packet.
+ * @param packet Packet with a Command, Event, ACL, SCO, or ISO type.
  * @return true if the transport accepted the packet, otherwise false.
  */
-bool hci_uart_send_packet(hci_packet_buffer_t *packet);
+bool hci_uart_send_packet(hci_packet_t *packet);
 
 /**
  * @brief Process UART HCI transport state.

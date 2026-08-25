@@ -76,12 +76,6 @@ typedef enum {
     HCI_PACKET_ISO = 0x05,
 } hci_packet_type_t;
 
-typedef struct {
-    fifo_item_t item;
-    hci_packet_type_t type;
-    uint16_t len;
-} hci_packet_buffer_t;
-
 /**
  * @brief Generic HCI packet with an H4 pre-buffer and flexible payload.
  *
@@ -116,98 +110,17 @@ typedef struct {
     _Alignas(hci_packet_t) uint8_t name[HCI_PACKET_STORAGE_SIZE(payload_capacity)]
 #endif
 
+/** @brief Declare an aligned fixed-capacity array of hci_packet_t backing storage. */
+#if defined(__cplusplus)
+#define HCI_PACKET_STORAGE_ARRAY(name, payload_capacity, count)                                                        \
+    alignas(hci_packet_t) uint8_t name[count][HCI_PACKET_STORAGE_SIZE(payload_capacity)]
+#else
+#define HCI_PACKET_STORAGE_ARRAY(name, payload_capacity, count)                                                        \
+    _Alignas(hci_packet_t) uint8_t name[count][HCI_PACKET_STORAGE_SIZE(payload_capacity)]
+#endif
+
 /** @brief Get an hci_packet_t pointer from HCI_PACKET_STORAGE backing storage. */
 #define HCI_PACKET_FROM_STORAGE(storage) ((hci_packet_t *)(void *)(storage))
-
-typedef struct {
-    hci_packet_buffer_t packet;
-    uint8_t pre_buffer;
-    uint8_t payload[HCI_COMMAND_BUFFER_SIZE];
-} hci_command_packet_t;
-
-typedef struct {
-    hci_packet_buffer_t packet;
-    uint8_t pre_buffer;
-    uint8_t payload[HCI_EVENT_BUFFER_SIZE];
-} hci_event_packet_t;
-
-typedef struct {
-    hci_packet_buffer_t packet;
-    uint8_t pre_buffer;
-    uint8_t payload[HCI_ACL_BUFFER_SIZE];
-} hci_acl_packet_t;
-
-typedef struct {
-    hci_packet_buffer_t packet;
-    uint8_t pre_buffer;
-    uint8_t payload[HCI_ISO_BUFFER_SIZE];
-} hci_iso_packet_t;
-
-typedef struct {
-    hci_packet_buffer_t packet;
-    uint8_t pre_buffer;
-    uint8_t payload[HCI_SCO_BUFFER_SIZE];
-} hci_sco_packet_t;
-
-/**
- * @brief Get the payload storage for a packet buffer.
- *
- * This compatibility helper hides the current type-specific backing storage.
- * It will remain the access boundary while packet storage is migrated to the
- * flexible-array hci_packet_t representation.
- */
-static inline uint8_t *hci_packet_payload(hci_packet_buffer_t *packet) {
-    switch (packet->type) {
-    case HCI_PACKET_COMMAND:
-        return &((hci_command_packet_t *)packet)->payload[0];
-    case HCI_PACKET_EVENT:
-        return &((hci_event_packet_t *)packet)->payload[0];
-    case HCI_PACKET_ACL:
-        return &((hci_acl_packet_t *)packet)->payload[0];
-    case HCI_PACKET_ISO:
-        return &((hci_iso_packet_t *)packet)->payload[0];
-    case HCI_PACKET_SCO:
-        return &((hci_sco_packet_t *)packet)->payload[0];
-    default:
-        return NULL;
-    }
-}
-
-/** @brief Get a read-only payload pointer for a packet buffer. */
-static inline uint8_t const *hci_packet_payload_const(hci_packet_buffer_t const *packet) {
-    switch (packet->type) {
-    case HCI_PACKET_COMMAND:
-        return &((hci_command_packet_t const *)packet)->payload[0];
-    case HCI_PACKET_EVENT:
-        return &((hci_event_packet_t const *)packet)->payload[0];
-    case HCI_PACKET_ACL:
-        return &((hci_acl_packet_t const *)packet)->payload[0];
-    case HCI_PACKET_ISO:
-        return &((hci_iso_packet_t const *)packet)->payload[0];
-    case HCI_PACKET_SCO:
-        return &((hci_sco_packet_t const *)packet)->payload[0];
-    default:
-        return NULL;
-    }
-}
-
-/** @brief Get the H4 packet-indicator storage immediately before the payload. */
-static inline uint8_t *hci_packet_pre_buffer(hci_packet_buffer_t *packet) {
-    switch (packet->type) {
-    case HCI_PACKET_COMMAND:
-        return &((hci_command_packet_t *)packet)->pre_buffer;
-    case HCI_PACKET_EVENT:
-        return &((hci_event_packet_t *)packet)->pre_buffer;
-    case HCI_PACKET_ACL:
-        return &((hci_acl_packet_t *)packet)->pre_buffer;
-    case HCI_PACKET_ISO:
-        return &((hci_iso_packet_t *)packet)->pre_buffer;
-    case HCI_PACKET_SCO:
-        return &((hci_sco_packet_t *)packet)->pre_buffer;
-    default:
-        return NULL;
-    }
-}
 
 /** @brief Get the payload capacity associated with a packet type. */
 static inline uint16_t hci_packet_capacity_for_type(hci_packet_type_t type) {
@@ -227,24 +140,14 @@ static inline uint16_t hci_packet_capacity_for_type(hci_packet_type_t type) {
     }
 }
 
-/** @brief Get the payload capacity associated with a legacy packet buffer. */
-static inline uint16_t hci_packet_capacity(hci_packet_buffer_t const *packet) {
+/** @brief Get the payload capacity associated with a packet. */
+static inline uint16_t hci_packet_capacity(hci_packet_t const *packet) {
     return hci_packet_capacity_for_type(packet->type);
 }
 
 #if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
 _Static_assert(offsetof(hci_packet_t, payload) == offsetof(hci_packet_t, pre_buffer) + sizeof(uint8_t),
                "H4 pre-buffer must precede the payload");
-_Static_assert(offsetof(hci_command_packet_t, payload) == offsetof(hci_command_packet_t, pre_buffer) + sizeof(uint8_t),
-               "Command H4 pre-buffer must precede the payload");
-_Static_assert(offsetof(hci_event_packet_t, payload) == offsetof(hci_event_packet_t, pre_buffer) + sizeof(uint8_t),
-               "Event H4 pre-buffer must precede the payload");
-_Static_assert(offsetof(hci_acl_packet_t, payload) == offsetof(hci_acl_packet_t, pre_buffer) + sizeof(uint8_t),
-               "ACL H4 pre-buffer must precede the payload");
-_Static_assert(offsetof(hci_iso_packet_t, payload) == offsetof(hci_iso_packet_t, pre_buffer) + sizeof(uint8_t),
-               "ISO H4 pre-buffer must precede the payload");
-_Static_assert(offsetof(hci_sco_packet_t, payload) == offsetof(hci_sco_packet_t, pre_buffer) + sizeof(uint8_t),
-               "SCO H4 pre-buffer must precede the payload");
 #endif
 
 #if defined __cplusplus

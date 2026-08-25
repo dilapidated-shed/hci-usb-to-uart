@@ -77,7 +77,7 @@ static fifo_t hci_uart_tx_fifo;
 
 // H4 parser for incoming packets
 static hci_uart_rx_state_t hci_uart_rx_state;
-static hci_packet_buffer_t *hci_uart_rx_packet;
+static hci_packet_t *hci_uart_rx_packet;
 static uint8_t hci_uart_rx_type;
 static uint16_t hci_uart_rx_header_size;
 static uint8_t hci_uart_rx_header[HCI_ACL_HEADER_SIZE];
@@ -86,7 +86,7 @@ static bool hci_uart_rx_active;
 
 // Transmit logic
 static hci_uart_tx_state_t hci_uart_tx_state;
-static hci_packet_buffer_t *hci_uart_tx_packet;
+static hci_packet_t *hci_uart_tx_packet;
 static volatile bool hci_uart_tx_block_sent;
 
 static void hci_uart_kick(void);
@@ -121,7 +121,7 @@ static uint16_t hci_uart_header_size_for_type(hci_packet_type_t type) {
     }
 }
 
-static uint16_t hci_uart_payload_size(hci_packet_buffer_t *packet) {
+static uint16_t hci_uart_payload_size(hci_packet_t *packet) {
     uint8_t const *payload = hci_uart_rx_header;
 
     switch (packet->type) {
@@ -138,7 +138,7 @@ static uint16_t hci_uart_payload_size(hci_packet_buffer_t *packet) {
     }
 }
 
-static bool hci_uart_payload_size_valid(hci_packet_buffer_t *packet, uint16_t payload_size) {
+static bool hci_uart_payload_size_valid(hci_packet_t *packet, uint16_t payload_size) {
     uint16_t const header_size = hci_uart_header_size_for_type(packet->type);
     uint16_t const capacity = hci_packet_capacity(packet);
     if (header_size == 0 || capacity < header_size) {
@@ -158,7 +158,7 @@ static void hci_uart_reset_rx_state(void) {
 }
 
 static void hci_uart_deliver_rx_packet(void) {
-    hci_packet_buffer_t *packet = hci_uart_rx_packet;
+    hci_packet_t *packet = hci_uart_rx_packet;
     packet->len = hci_uart_rx_header_size + hci_uart_payload_size(packet);
     hci_uart_reset_rx_state();
     hci_uart_callbacks->packet_received(packet, hci_uart_callbacks->context);
@@ -166,12 +166,12 @@ static void hci_uart_deliver_rx_packet(void) {
 
 static void hci_uart_prepare_rx_packet(void) {
     fifo_t *fifo = hci_uart_rx_fifo_for_type((hci_packet_type_t)hci_uart_rx_type);
-    hci_uart_rx_packet = (hci_packet_buffer_t *)fifo_dequeue(fifo);
+    hci_uart_rx_packet = (hci_packet_t *)fifo_dequeue(fifo);
     if (hci_uart_rx_packet == NULL) {
         return;
     }
 
-    uint8_t *payload = hci_packet_payload(hci_uart_rx_packet);
+    uint8_t *payload = hci_uart_rx_packet->payload;
     for (uint16_t i = 0; i < hci_uart_rx_header_size; i++) {
         payload[i] = hci_uart_rx_header[i];
     }
@@ -207,7 +207,7 @@ static void hci_uart_kick_rx(void) {
         break;
 
     case HCI_UART_RX_W4_PAYLOAD: {
-        uint8_t *payload = hci_packet_payload(hci_uart_rx_packet);
+        uint8_t *payload = hci_uart_rx_packet->payload;
         hci_uart_rx_active = true;
         hal_uart_dma_receive_block(&payload[hci_uart_rx_header_size], hci_uart_payload_size(hci_uart_rx_packet));
         break;
@@ -223,21 +223,14 @@ static void hci_uart_kick_tx(void) {
         return;
     }
 
-    hci_uart_tx_packet = (hci_packet_buffer_t *)fifo_dequeue(&hci_uart_tx_fifo);
+    hci_uart_tx_packet = (hci_packet_t *)fifo_dequeue(&hci_uart_tx_fifo);
     if (hci_uart_tx_packet == NULL) {
         return;
     }
 
-    uint8_t *pre_buffer = hci_packet_pre_buffer(hci_uart_tx_packet);
-    if (pre_buffer == NULL || hci_packet_payload(hci_uart_tx_packet) == NULL) {
-        hci_uart_tx_packet = NULL;
-        hci_uart_tx_state = HCI_UART_TX_IDLE;
-        return;
-    }
-
-    *pre_buffer = hci_uart_tx_packet->type;
+    hci_uart_tx_packet->pre_buffer = hci_uart_tx_packet->type;
     hci_uart_tx_state = HCI_UART_TX_W4_PACKET_SENT;
-    hal_uart_dma_send_block(pre_buffer, hci_uart_tx_packet->len + 1);
+    hal_uart_dma_send_block(&hci_uart_tx_packet->pre_buffer, hci_uart_tx_packet->len + 1);
 }
 
 static void hci_uart_kick(void) {
@@ -280,7 +273,7 @@ static void hci_uart_handle_rx_block(void) {
 static void hci_uart_handle_tx_block(void) {
     switch (hci_uart_tx_state) {
     case HCI_UART_TX_W4_PACKET_SENT: {
-        hci_packet_buffer_t *packet = hci_uart_tx_packet;
+        hci_packet_t *packet = hci_uart_tx_packet;
         hci_uart_tx_packet = NULL;
         hci_uart_tx_state = HCI_UART_TX_IDLE;
         hci_uart_callbacks->packet_sent(packet, hci_uart_callbacks->context);
@@ -323,7 +316,7 @@ void hci_uart_dump_config(void) {
     hal_uart_dma_dump_config();
 }
 
-void hci_uart_add_packet(hci_packet_buffer_t *packet) {
+void hci_uart_add_packet(hci_packet_t *packet) {
     if (!hci_uart_initialized || packet == NULL) {
         return;
     }
@@ -344,8 +337,8 @@ void hci_uart_add_packet(hci_packet_buffer_t *packet) {
     hci_uart_kick();
 }
 
-bool hci_uart_send_packet(hci_packet_buffer_t *packet) {
-    if (!hci_uart_initialized || packet == NULL || hci_packet_payload(packet) == NULL) {
+bool hci_uart_send_packet(hci_packet_t *packet) {
+    if (!hci_uart_initialized || packet == NULL || hci_packet_capacity(packet) == 0) {
         return false;
     }
 
