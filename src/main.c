@@ -27,6 +27,7 @@
 #include <stddef.h>
 
 #include <pico/stdio.h>
+#include <pico/time.h>
 
 #include "bsp/board_api.h"
 #include "hci_uart.h"
@@ -66,7 +67,7 @@ HCI_USB_BUFFER
 static void hci_bridge_dump_packet(const hci_packet_t *packet, bool incoming) {
     const uint8_t *payload = packet->payload;
 
-    uint32_t const time_ms = board_millis();
+    uint32_t const time_ms = to_ms_since_boot(get_absolute_time());
     uint32_t const seconds = time_ms / 1000u;
     uint32_t const minutes = seconds / 60u;
     uint32_t const hours = minutes / 60u;
@@ -194,7 +195,7 @@ static void led_blinking_task(void) {
     static uint32_t start_ms;
     static bool led_state;
 
-    if (board_millis() - start_ms < interval_ms) {
+    if (to_ms_since_boot(get_absolute_time()) - start_ms < interval_ms) {
         return;
     }
     start_ms += interval_ms;
