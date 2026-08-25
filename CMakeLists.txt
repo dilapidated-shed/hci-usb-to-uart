@@ -27,6 +27,7 @@ target_compile_definitions(${PROJECT} PRIVATE
 target_sources(${PROJECT} PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/src/main.c
     ${CMAKE_CURRENT_LIST_DIR}/src/fifo.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/hci_packet.c
     ${CMAKE_CURRENT_LIST_DIR}/src/hci_usb.c
     ${CMAKE_CURRENT_LIST_DIR}/src/hci_uart.c
     ${CMAKE_CURRENT_LIST_DIR}/src/hal_uart_dma_pico.c

@@ -96,21 +96,6 @@ static fifo_t *hci_uart_rx_fifo_for_type(hci_packet_type_t type) {
     return &hci_uart_rx_fifos[type];
 }
 
-static uint16_t hci_uart_header_size_for_type(hci_packet_type_t type) {
-    switch (type) {
-    case HCI_PACKET_COMMAND:
-        return HCI_COMMAND_HEADER_SIZE;
-    case HCI_PACKET_ACL:
-        return HCI_ACL_HEADER_SIZE;
-    case HCI_PACKET_ISO:
-        return HCI_ISO_HEADER_SIZE;
-    case HCI_PACKET_SCO:
-        return HCI_SCO_HEADER_SIZE;
-    default:
-        return 0;
-    }
-}
-
 static uint16_t hci_uart_payload_size(hci_packet_t *packet) {
     uint8_t const *payload = hci_uart_rx_header;
 
@@ -129,7 +114,7 @@ static uint16_t hci_uart_payload_size(hci_packet_t *packet) {
 }
 
 static bool hci_uart_payload_size_valid(hci_packet_t *packet, uint16_t payload_size) {
-    uint16_t const header_size = hci_uart_header_size_for_type(packet->type);
+    uint16_t const header_size = hci_packet_header_size_for_type(packet->type);
     uint16_t const capacity = packet->capacity;
     if (header_size == 0 || capacity < header_size) {
         return false;
@@ -237,7 +222,7 @@ static void hci_uart_handle_rx_block(void) {
             break;
         }
 
-        hci_uart_rx_header_size = hci_uart_header_size_for_type((hci_packet_type_t)hci_uart_rx_type);
+        hci_uart_rx_header_size = hci_packet_header_size_for_type((hci_packet_type_t)hci_uart_rx_type);
         hci_uart_rx_state = HCI_UART_RX_W4_HEADER;
         return;
     }
@@ -309,7 +294,7 @@ void hci_uart_add_packet(hci_packet_t *packet) {
     }
 
     fifo_t *fifo = hci_uart_rx_fifo_for_type(packet->type);
-    if (fifo == NULL || packet->capacity < hci_uart_header_size_for_type(packet->type)) {
+    if (fifo == NULL || packet->capacity < hci_packet_header_size_for_type(packet->type)) {
         return;
     }
 

@@ -136,6 +136,9 @@ typedef struct {
 /** @brief Get an hci_packet_t pointer from HCI_PACKET_STORAGE backing storage. */
 #define HCI_PACKET_FROM_STORAGE(storage) ((hci_packet_t *)(void *)(storage).bytes)
 
+/** @brief Get the HCI header size associated with a packet type. */
+uint8_t hci_packet_header_size_for_type(hci_packet_type_t type);
+
 #if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
 _Static_assert(offsetof(hci_packet_t, payload) == offsetof(hci_packet_t, pre_buffer) + sizeof(uint8_t),
                "H4 pre-buffer must precede the payload");
