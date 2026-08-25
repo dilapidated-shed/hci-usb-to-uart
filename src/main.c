@@ -109,6 +109,31 @@ static void hci_bridge_dump_packet(const hci_packet_t *packet, bool incoming) {
 #endif
 
 // HCI USB logic
+static void hci_bridge_patch_local_version_information(hci_packet_t *packet) {
+    enum {
+        HCI_EVENT_COMMAND_COMPLETE = 0x0e,
+        HCI_OPCODE_READ_LOCAL_VERSION_INFORMATION = 0x1001,
+        HCI_COMMAND_COMPLETE_STATUS_OFFSET = 5,
+        HCI_COMMAND_COMPLETE_MANUFACTURER_OFFSET = 10,
+        HCI_COMMAND_COMPLETE_LOCAL_VERSION_INFORMATION_SIZE = 12,
+        HCI_MANUFACTURER_BLUEKITCHEN = 0x048f,
+    };
+
+    if (packet->type != HCI_PACKET_EVENT || packet->len < HCI_COMMAND_COMPLETE_MANUFACTURER_OFFSET + 2 ||
+        packet->payload[0] != HCI_EVENT_COMMAND_COMPLETE ||
+        packet->payload[1] < HCI_COMMAND_COMPLETE_LOCAL_VERSION_INFORMATION_SIZE ||
+        packet->len < (uint16_t)packet->payload[1] + 2 || packet->payload[HCI_COMMAND_COMPLETE_STATUS_OFFSET] != 0 ||
+        ((uint16_t)packet->payload[3] | ((uint16_t)packet->payload[4] << 8)) !=
+            HCI_OPCODE_READ_LOCAL_VERSION_INFORMATION) {
+        return;
+    }
+
+    packet->payload[HCI_COMMAND_COMPLETE_MANUFACTURER_OFFSET] =
+        (uint8_t)(HCI_MANUFACTURER_BLUEKITCHEN & 0xffu);
+    packet->payload[HCI_COMMAND_COMPLETE_MANUFACTURER_OFFSET + 1] =
+        (uint8_t)(HCI_MANUFACTURER_BLUEKITCHEN >> 8);
+}
+
 static void hci_usb_controller_mounted(void *context) {
     (void)context;
     printf("Bluetooth controller mounted\r\n");
@@ -121,6 +146,7 @@ static void hci_usb_controller_unmounted(void *context) {
 
 static void hci_usb_packet_received(hci_packet_t *packet, void *context) {
     (void)context;
+    hci_bridge_patch_local_version_information(packet);
 #ifdef ENABLE_HCI_DUMP
     hci_bridge_dump_packet(packet, true);
 #endif
