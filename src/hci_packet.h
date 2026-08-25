@@ -82,12 +82,14 @@ typedef enum {
  * Allocate this packet in storage that reserves at least
  * HCI_PACKET_STORAGE_SIZE(payload_capacity) bytes. The pre-buffer is kept
  * immediately before the payload so an H4 packet can be sent as one DMA
- * block starting at pre_buffer.
+ * block starting at pre_buffer. Initialize capacity with the payload capacity
+ * of the backing storage before providing the packet to a transport.
  */
 typedef struct {
     fifo_item_t item;
     hci_packet_type_t type;
     uint16_t len;
+    uint16_t capacity;
     uint8_t pre_buffer;
     uint8_t payload[];
 } hci_packet_t;
@@ -121,29 +123,6 @@ typedef struct {
 
 /** @brief Get an hci_packet_t pointer from HCI_PACKET_STORAGE backing storage. */
 #define HCI_PACKET_FROM_STORAGE(storage) ((hci_packet_t *)(void *)(storage))
-
-/** @brief Get the payload capacity associated with a packet type. */
-static inline uint16_t hci_packet_capacity_for_type(hci_packet_type_t type) {
-    switch (type) {
-    case HCI_PACKET_COMMAND:
-        return HCI_COMMAND_BUFFER_SIZE;
-    case HCI_PACKET_EVENT:
-        return HCI_EVENT_BUFFER_SIZE;
-    case HCI_PACKET_ACL:
-        return HCI_ACL_BUFFER_SIZE;
-    case HCI_PACKET_ISO:
-        return HCI_ISO_BUFFER_SIZE;
-    case HCI_PACKET_SCO:
-        return HCI_SCO_BUFFER_SIZE;
-    default:
-        return 0;
-    }
-}
-
-/** @brief Get the payload capacity associated with a packet. */
-static inline uint16_t hci_packet_capacity(hci_packet_t const *packet) {
-    return hci_packet_capacity_for_type(packet->type);
-}
 
 #if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
 _Static_assert(offsetof(hci_packet_t, payload) == offsetof(hci_packet_t, pre_buffer) + sizeof(uint8_t),

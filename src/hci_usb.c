@@ -205,7 +205,7 @@ static void hci_usb_kick_event_rx(void) {
     tuh_xfer_t xfer = {
         .daddr = hci_usb_daddr,
         .ep_addr = hci_usb_controller.event_in_addr,
-        .buflen = hci_packet_capacity(packet),
+        .buflen = packet->capacity,
         .buffer = packet->payload,
         .complete_cb = hci_usb_event_transfer_complete,
         .user_data = (uintptr_t)packet,
@@ -229,7 +229,7 @@ static void hci_usb_kick_acl_rx(void) {
     tuh_xfer_t xfer = {
         .daddr = hci_usb_daddr,
         .ep_addr = hci_usb_controller.acl_in_addr,
-        .buflen = hci_packet_capacity(packet),
+        .buflen = packet->capacity,
         .buffer = packet->payload,
         .complete_cb = hci_usb_acl_in_transfer_complete,
         .user_data = (uintptr_t)packet,
@@ -388,7 +388,7 @@ void hci_usb_init(const hci_usb_callbacks_t *callbacks) {
 }
 
 void hci_usb_add_packet(hci_packet_t *packet) {
-    if (!hci_usb_initialized) {
+    if (!hci_usb_initialized || packet == NULL || packet->capacity == 0) {
         return;
     }
 
@@ -416,7 +416,8 @@ void hci_usb_add_packet(hci_packet_t *packet) {
 }
 
 bool hci_usb_send_packet(hci_packet_t *packet) {
-    if (!hci_usb_initialized || !hci_usb_controller_active) {
+    if (!hci_usb_initialized || !hci_usb_controller_active || packet == NULL || packet->capacity == 0 ||
+        packet->len > packet->capacity) {
         return false;
     }
 

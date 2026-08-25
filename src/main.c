@@ -139,6 +139,7 @@ static void hci_usb_add_receive_packets(void) {
     for (int i = 0; i < count; i++) {                                                                                  \
         hci_packet_t *packet = HCI_PACKET_FROM_STORAGE(name[i]);                                                       \
         packet->type = hci_type;                                                                                       \
+        packet->capacity = payload_capacity;                                                                           \
         hci_usb_add_packet(packet);                                                                                    \
     }
     HCI_USB_BUFFER
@@ -174,6 +175,7 @@ static void hci_uart_add_receive_packets(void) {
     for (int i = 0; i < count; i++) {                                                                                  \
         hci_packet_t *packet = HCI_PACKET_FROM_STORAGE(name[i]);                                                       \
         packet->type = hci_type;                                                                                       \
+        packet->capacity = payload_capacity;                                                                           \
         hci_uart_add_packet(packet);                                                                                   \
     }
     HCI_UART_BUFFER

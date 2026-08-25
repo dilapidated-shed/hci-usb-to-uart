@@ -140,7 +140,7 @@ static uint16_t hci_uart_payload_size(hci_packet_t *packet) {
 
 static bool hci_uart_payload_size_valid(hci_packet_t *packet, uint16_t payload_size) {
     uint16_t const header_size = hci_uart_header_size_for_type(packet->type);
-    uint16_t const capacity = hci_packet_capacity(packet);
+    uint16_t const capacity = packet->capacity;
     if (header_size == 0 || capacity < header_size) {
         return false;
     }
@@ -322,7 +322,7 @@ void hci_uart_add_packet(hci_packet_t *packet) {
     }
 
     fifo_t *fifo = hci_uart_rx_fifo_for_type(packet->type);
-    if (fifo == NULL) {
+    if (fifo == NULL || packet->capacity < hci_uart_header_size_for_type(packet->type)) {
         return;
     }
 
@@ -338,7 +338,7 @@ void hci_uart_add_packet(hci_packet_t *packet) {
 }
 
 bool hci_uart_send_packet(hci_packet_t *packet) {
-    if (!hci_uart_initialized || packet == NULL || hci_packet_capacity(packet) == 0) {
+    if (!hci_uart_initialized || packet == NULL || packet->capacity == 0 || packet->len > packet->capacity) {
         return false;
     }
 
