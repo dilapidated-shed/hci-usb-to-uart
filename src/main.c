@@ -76,24 +76,24 @@ static void hci_bridge_dump_packet(const hci_packet_t *packet, bool incoming) {
 
     printf("[%02u:%02u:%02u.%03u] ", hours, display_minutes, display_seconds, milliseconds);
     switch (packet->type) {
-    case HCI_PACKET_COMMAND:
-        printf("CMD => ");
-        break;
-    case HCI_PACKET_EVENT:
-        printf("EVT <= ");
-        break;
-    case HCI_PACKET_ACL:
-        printf("ACL %s ", incoming ? "<=" : "=>");
-        break;
-    case HCI_PACKET_ISO:
-        printf("ISO %s ", incoming ? "<=" : "=>");
-        break;
-    case HCI_PACKET_SCO:
-        printf("SCO %s ", incoming ? "<=" : "=>");
-        break;
-    default:
-        printf("HCI type %u %s ", packet->type, incoming ? "<=" : "=>");
-        break;
+        case HCI_PACKET_COMMAND:
+            printf("CMD => ");
+            break;
+        case HCI_PACKET_EVENT:
+            printf("EVT <= ");
+            break;
+        case HCI_PACKET_ACL:
+            printf("ACL %s ", incoming ? "<=" : "=>");
+            break;
+        case HCI_PACKET_ISO:
+            printf("ISO %s ", incoming ? "<=" : "=>");
+            break;
+        case HCI_PACKET_SCO:
+            printf("SCO %s ", incoming ? "<=" : "=>");
+            break;
+        default:
+            printf("HCI type %u %s ", packet->type, incoming ? "<=" : "=>");
+            break;
     }
 
     if (payload == NULL) {

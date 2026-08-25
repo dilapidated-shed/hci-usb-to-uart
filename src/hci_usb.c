@@ -117,45 +117,45 @@ static void hci_usb_find_endpoints(tusb_desc_configuration_t const *configuratio
         }
 
         switch (tu_desc_type(descriptor)) {
-        case TUSB_DESC_INTERFACE: {
-            tusb_desc_interface_t const *interface = (tusb_desc_interface_t const *)descriptor;
-            interface_number = interface->bInterfaceNumber;
-            hci_interface = interface->bAlternateSetting == 0 && interface->bInterfaceClass == HCI_USB_CLASS &&
-                            interface->bInterfaceSubClass == HCI_USB_SUBCLASS &&
-                            interface->bInterfaceProtocol == HCI_USB_PROTOCOL;
-            if (hci_interface) {
-                hci_usb_controller.hci_interface_number = interface_number;
-            }
-            break;
-        }
-
-        case TUSB_DESC_ENDPOINT: {
-            tusb_desc_endpoint_t const *endpoint = (tusb_desc_endpoint_t const *)descriptor;
-            if (!hci_interface || interface_number != hci_usb_controller.hci_interface_number) {
+            case TUSB_DESC_INTERFACE: {
+                tusb_desc_interface_t const *interface = (tusb_desc_interface_t const *)descriptor;
+                interface_number = interface->bInterfaceNumber;
+                hci_interface = interface->bAlternateSetting == 0 && interface->bInterfaceClass == HCI_USB_CLASS &&
+                                interface->bInterfaceSubClass == HCI_USB_SUBCLASS &&
+                                interface->bInterfaceProtocol == HCI_USB_PROTOCOL;
+                if (hci_interface) {
+                    hci_usb_controller.hci_interface_number = interface_number;
+                }
                 break;
             }
 
-            // Interrupt IN carries HCI Events.
-            if (tu_edpt_dir(endpoint->bEndpointAddress) == TUSB_DIR_IN &&
-                endpoint->bmAttributes.xfer == TUSB_XFER_INTERRUPT) {
-                hci_usb_controller.event_in_addr = endpoint->bEndpointAddress;
-                hci_usb_controller.event_in_desc = *endpoint;
-                // Bulk IN carries HCI ACL data from the controller.
-            } else if (tu_edpt_dir(endpoint->bEndpointAddress) == TUSB_DIR_IN &&
-                       endpoint->bmAttributes.xfer == TUSB_XFER_BULK) {
-                hci_usb_controller.acl_in_addr = endpoint->bEndpointAddress;
-                hci_usb_controller.acl_in_desc = *endpoint;
-                // Bulk OUT carries HCI ACL data to the controller.
-            } else if (tu_edpt_dir(endpoint->bEndpointAddress) == TUSB_DIR_OUT &&
-                       endpoint->bmAttributes.xfer == TUSB_XFER_BULK) {
-                hci_usb_controller.acl_out_addr = endpoint->bEndpointAddress;
-                hci_usb_controller.acl_out_desc = *endpoint;
-            }
-            break;
-        }
+            case TUSB_DESC_ENDPOINT: {
+                tusb_desc_endpoint_t const *endpoint = (tusb_desc_endpoint_t const *)descriptor;
+                if (!hci_interface || interface_number != hci_usb_controller.hci_interface_number) {
+                    break;
+                }
 
-        default:
-            break;
+                // Interrupt IN carries HCI Events.
+                if (tu_edpt_dir(endpoint->bEndpointAddress) == TUSB_DIR_IN &&
+                    endpoint->bmAttributes.xfer == TUSB_XFER_INTERRUPT) {
+                    hci_usb_controller.event_in_addr = endpoint->bEndpointAddress;
+                    hci_usb_controller.event_in_desc = *endpoint;
+                    // Bulk IN carries HCI ACL data from the controller.
+                } else if (tu_edpt_dir(endpoint->bEndpointAddress) == TUSB_DIR_IN &&
+                           endpoint->bmAttributes.xfer == TUSB_XFER_BULK) {
+                    hci_usb_controller.acl_in_addr = endpoint->bEndpointAddress;
+                    hci_usb_controller.acl_in_desc = *endpoint;
+                    // Bulk OUT carries HCI ACL data to the controller.
+                } else if (tu_edpt_dir(endpoint->bEndpointAddress) == TUSB_DIR_OUT &&
+                           endpoint->bmAttributes.xfer == TUSB_XFER_BULK) {
+                    hci_usb_controller.acl_out_addr = endpoint->bEndpointAddress;
+                    hci_usb_controller.acl_out_desc = *endpoint;
+                }
+                break;
+            }
+
+            default:
+                break;
         }
         descriptor = tu_desc_next(descriptor);
     }
@@ -257,47 +257,47 @@ static void hci_usb_kick_tx(void) {
 
     hci_usb_tx_packet = packet;
     switch (packet->type) {
-    case HCI_PACKET_COMMAND: {
-        static tusb_control_request_t request;
-        request.bmRequestType_bit.recipient = TUSB_REQ_RCPT_INTERFACE;
-        request.bmRequestType_bit.type = TUSB_REQ_TYPE_CLASS;
-        request.bmRequestType_bit.direction = TUSB_DIR_OUT;
-        request.bRequest = 0;
-        request.wValue = 0;
-        request.wIndex = hci_usb_controller.hci_interface_number;
-        request.wLength = packet->len;
+        case HCI_PACKET_COMMAND: {
+            static tusb_control_request_t request;
+            request.bmRequestType_bit.recipient = TUSB_REQ_RCPT_INTERFACE;
+            request.bmRequestType_bit.type = TUSB_REQ_TYPE_CLASS;
+            request.bmRequestType_bit.direction = TUSB_DIR_OUT;
+            request.bRequest = 0;
+            request.wValue = 0;
+            request.wIndex = hci_usb_controller.hci_interface_number;
+            request.wLength = packet->len;
 
-        tuh_xfer_t xfer = {
-            .daddr = hci_usb_daddr,
-            .ep_addr = 0,
-            .setup = &request,
-            .buffer = packet->payload,
-            .complete_cb = hci_usb_tx_transfer_complete,
-            .user_data = (uintptr_t)packet,
-        };
-        if (tuh_control_xfer(&xfer)) {
-            return;
+            tuh_xfer_t xfer = {
+                .daddr = hci_usb_daddr,
+                .ep_addr = 0,
+                .setup = &request,
+                .buffer = packet->payload,
+                .complete_cb = hci_usb_tx_transfer_complete,
+                .user_data = (uintptr_t)packet,
+            };
+            if (tuh_control_xfer(&xfer)) {
+                return;
+            }
+            break;
         }
-        break;
-    }
 
-    case HCI_PACKET_ACL: {
-        tuh_xfer_t xfer = {
-            .daddr = hci_usb_daddr,
-            .ep_addr = hci_usb_controller.acl_out_addr,
-            .buflen = packet->len,
-            .buffer = packet->payload,
-            .complete_cb = hci_usb_tx_transfer_complete,
-            .user_data = (uintptr_t)packet,
-        };
-        if (tuh_edpt_xfer(&xfer)) {
-            return;
+        case HCI_PACKET_ACL: {
+            tuh_xfer_t xfer = {
+                .daddr = hci_usb_daddr,
+                .ep_addr = hci_usb_controller.acl_out_addr,
+                .buflen = packet->len,
+                .buffer = packet->payload,
+                .complete_cb = hci_usb_tx_transfer_complete,
+                .user_data = (uintptr_t)packet,
+            };
+            if (tuh_edpt_xfer(&xfer)) {
+                return;
+            }
+            break;
         }
-        break;
-    }
 
-    default:
-        break;
+        default:
+            break;
     }
 
     hci_usb_tx_packet = NULL;
@@ -412,14 +412,14 @@ bool hci_usb_send_packet(hci_packet_t *packet) {
     }
 
     switch (packet->type) {
-    case HCI_PACKET_COMMAND:
-    case HCI_PACKET_ACL:
-        break;
-    case HCI_PACKET_EVENT:
-    case HCI_PACKET_ISO:
-    case HCI_PACKET_SCO:
-    default:
-        return false;
+        case HCI_PACKET_COMMAND:
+        case HCI_PACKET_ACL:
+            break;
+        case HCI_PACKET_EVENT:
+        case HCI_PACKET_ISO:
+        case HCI_PACKET_SCO:
+        default:
+            return false;
     }
 
     fifo_enqueue(&hci_usb_tx_fifo, &packet->item);

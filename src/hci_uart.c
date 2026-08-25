@@ -100,16 +100,16 @@ static uint16_t hci_uart_payload_size(hci_packet_t *packet) {
     uint8_t const *payload = hci_uart_rx_header;
 
     switch (packet->type) {
-    case HCI_PACKET_COMMAND:
-        return payload[2];
-    case HCI_PACKET_ACL:
-        return (uint16_t)payload[2] | ((uint16_t)payload[3] << 8);
-    case HCI_PACKET_ISO:
-        return ((uint16_t)payload[2] | ((uint16_t)payload[3] << 8)) & 0x3fffu;
-    case HCI_PACKET_SCO:
-        return payload[2];
-    default:
-        return 0;
+        case HCI_PACKET_COMMAND:
+            return payload[2];
+        case HCI_PACKET_ACL:
+            return (uint16_t)payload[2] | ((uint16_t)payload[3] << 8);
+        case HCI_PACKET_ISO:
+            return ((uint16_t)payload[2] | ((uint16_t)payload[3] << 8)) & 0x3fffu;
+        case HCI_PACKET_SCO:
+            return payload[2];
+        default:
+            return 0;
     }
 }
 
@@ -169,25 +169,25 @@ static void hci_uart_kick_rx(void) {
     }
 
     switch (hci_uart_rx_state) {
-    case HCI_UART_RX_W4_PACKET_TYPE:
-        hci_uart_rx_active = true;
-        hal_uart_dma_receive_block(&hci_uart_rx_type, sizeof(hci_uart_rx_type));
-        break;
+        case HCI_UART_RX_W4_PACKET_TYPE:
+            hci_uart_rx_active = true;
+            hal_uart_dma_receive_block(&hci_uart_rx_type, sizeof(hci_uart_rx_type));
+            break;
 
-    case HCI_UART_RX_W4_HEADER:
-        hci_uart_rx_active = true;
-        hal_uart_dma_receive_block(hci_uart_rx_header, hci_uart_rx_header_size);
-        break;
+        case HCI_UART_RX_W4_HEADER:
+            hci_uart_rx_active = true;
+            hal_uart_dma_receive_block(hci_uart_rx_header, hci_uart_rx_header_size);
+            break;
 
-    case HCI_UART_RX_W4_PAYLOAD: {
-        uint8_t *payload = hci_uart_rx_packet->payload;
-        hci_uart_rx_active = true;
-        hal_uart_dma_receive_block(&payload[hci_uart_rx_header_size], hci_uart_payload_size(hci_uart_rx_packet));
-        break;
-    }
+        case HCI_UART_RX_W4_PAYLOAD: {
+            uint8_t *payload = hci_uart_rx_packet->payload;
+            hci_uart_rx_active = true;
+            hal_uart_dma_receive_block(&payload[hci_uart_rx_header_size], hci_uart_payload_size(hci_uart_rx_packet));
+            break;
+        }
 
-    default:
-        break;
+        default:
+            break;
     }
 }
 
@@ -215,29 +215,29 @@ static void hci_uart_handle_rx_block(void) {
     hci_uart_rx_active = false;
 
     switch (hci_uart_rx_state) {
-    case HCI_UART_RX_W4_PACKET_TYPE: {
-        fifo_t *fifo = hci_uart_rx_fifo_for_type((hci_packet_type_t)hci_uart_rx_type);
-        if (fifo == NULL) {
-            printf("HCI UART: invalid H4 packet type 0x%02x\r\n", hci_uart_rx_type);
-            break;
+        case HCI_UART_RX_W4_PACKET_TYPE: {
+            fifo_t *fifo = hci_uart_rx_fifo_for_type((hci_packet_type_t)hci_uart_rx_type);
+            if (fifo == NULL) {
+                printf("HCI UART: invalid H4 packet type 0x%02x\r\n", hci_uart_rx_type);
+                break;
+            }
+
+            hci_uart_rx_header_size = hci_packet_header_size_for_type((hci_packet_type_t)hci_uart_rx_type);
+            hci_uart_rx_state = HCI_UART_RX_W4_HEADER;
+            return;
         }
 
-        hci_uart_rx_header_size = hci_packet_header_size_for_type((hci_packet_type_t)hci_uart_rx_type);
-        hci_uart_rx_state = HCI_UART_RX_W4_HEADER;
-        return;
-    }
+        case HCI_UART_RX_W4_HEADER:
+            hci_uart_rx_state = HCI_UART_RX_W4_PACKET_BUFFER;
+            hci_uart_prepare_rx_packet();
+            return;
 
-    case HCI_UART_RX_W4_HEADER:
-        hci_uart_rx_state = HCI_UART_RX_W4_PACKET_BUFFER;
-        hci_uart_prepare_rx_packet();
-        return;
+        case HCI_UART_RX_W4_PAYLOAD:
+            hci_uart_deliver_rx_packet();
+            return;
 
-    case HCI_UART_RX_W4_PAYLOAD:
-        hci_uart_deliver_rx_packet();
-        return;
-
-    default:
-        break;
+        default:
+            break;
     }
 
     hci_uart_reset_rx_state();
@@ -245,16 +245,16 @@ static void hci_uart_handle_rx_block(void) {
 
 static void hci_uart_handle_tx_block(void) {
     switch (hci_uart_tx_state) {
-    case HCI_UART_TX_W4_PACKET_SENT: {
-        hci_packet_t *packet = hci_uart_tx_packet;
-        hci_uart_tx_packet = NULL;
-        hci_uart_tx_state = HCI_UART_TX_IDLE;
-        hci_uart_callbacks->packet_sent(packet, hci_uart_callbacks->context);
-        return;
-    }
+        case HCI_UART_TX_W4_PACKET_SENT: {
+            hci_packet_t *packet = hci_uart_tx_packet;
+            hci_uart_tx_packet = NULL;
+            hci_uart_tx_state = HCI_UART_TX_IDLE;
+            hci_uart_callbacks->packet_sent(packet, hci_uart_callbacks->context);
+            return;
+        }
 
-    default:
-        break;
+        default:
+            break;
     }
 }
 
