@@ -80,7 +80,95 @@ static hci_packet_t *hci_usb_event_rx_packet;
 static hci_packet_t *hci_usb_acl_rx_packet;
 static hci_packet_t *hci_usb_tx_packet;
 
+// An HCI Event packet can span several USB transactions. Keep the first receive buffer
+// until its header-defined payload has been collected, then forward one complete H4 event.
+static hci_packet_t *hci_usb_event_collect_packet;
+static uint16_t hci_usb_event_collect_expected_len;
+
 static void hci_usb_kick(void);
+
+static void hci_usb_event_collect_reset(void) {
+    if (hci_usb_event_collect_packet != NULL) {
+        hci_usb_event_collect_packet->len = 0;
+        fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_EVENT], &hci_usb_event_collect_packet->item);
+        hci_usb_event_collect_packet = NULL;
+    }
+    hci_usb_event_collect_expected_len = 0;
+}
+
+// Returns true when packet has been retained for collection or passed to packet_received.
+// Otherwise, the caller must return packet to the USB event receive pool.
+static bool hci_usb_event_collect_transfer(hci_packet_t *packet, uint16_t transfer_len) {
+    hci_packet_t *collect_packet = hci_usb_event_collect_packet;
+
+    if (collect_packet == NULL) {
+        if (transfer_len < HCI_EVENT_HEADER_SIZE) {
+            packet->len = transfer_len;
+            hci_usb_event_collect_packet = packet;
+            return true;
+        }
+
+        uint16_t const expected_len = HCI_EVENT_HEADER_SIZE + packet->payload[1];
+        if (expected_len > packet->capacity) {
+            printf("HCI USB: event length %u exceeds buffer capacity %u\r\n", expected_len, packet->capacity);
+            return false;
+        }
+        if (transfer_len > expected_len) {
+            printf("HCI USB: interrupt transfer contains more than one event\r\n");
+            return false;
+        }
+        if (transfer_len == expected_len) {
+            packet->len = expected_len;
+            hci_usb_callbacks->packet_received(packet, hci_usb_callbacks->context);
+            return true;
+        }
+
+        packet->len = transfer_len;
+        hci_usb_event_collect_packet = packet;
+        hci_usb_event_collect_expected_len = expected_len;
+        return true;
+    }
+
+    uint16_t offset = 0;
+    if (collect_packet->len < HCI_EVENT_HEADER_SIZE) {
+        uint16_t const header_bytes_needed = HCI_EVENT_HEADER_SIZE - collect_packet->len;
+        uint16_t const bytes_to_copy = header_bytes_needed < transfer_len ? header_bytes_needed : transfer_len;
+        memcpy(&collect_packet->payload[collect_packet->len], packet->payload, bytes_to_copy);
+        collect_packet->len += bytes_to_copy;
+        offset = bytes_to_copy;
+
+        if (collect_packet->len < HCI_EVENT_HEADER_SIZE) {
+            return false;
+        }
+
+        hci_usb_event_collect_expected_len = HCI_EVENT_HEADER_SIZE + collect_packet->payload[1];
+        if (hci_usb_event_collect_expected_len > collect_packet->capacity) {
+            printf("HCI USB: event length %u exceeds buffer capacity %u\r\n", hci_usb_event_collect_expected_len,
+                   collect_packet->capacity);
+            hci_usb_event_collect_reset();
+            return false;
+        }
+    }
+
+    uint16_t const bytes_needed = hci_usb_event_collect_expected_len - collect_packet->len;
+    uint16_t const bytes_available = transfer_len - offset;
+    if (bytes_available > bytes_needed) {
+        printf("HCI USB: interrupt transfer contains more than one event\r\n");
+        hci_usb_event_collect_reset();
+        return false;
+    }
+
+    memcpy(&collect_packet->payload[collect_packet->len], &packet->payload[offset], bytes_available);
+    collect_packet->len += bytes_available;
+    if (collect_packet->len != hci_usb_event_collect_expected_len) {
+        return false;
+    }
+
+    hci_usb_event_collect_packet = NULL;
+    hci_usb_event_collect_expected_len = 0;
+    hci_usb_callbacks->packet_received(collect_packet, hci_usb_callbacks->context);
+    return false;
+}
 
 static fifo_t *hci_usb_rx_fifo_for_type(hci_packet_type_t type) {
     if (type < HCI_PACKET_ACL || type >= HCI_PACKET_TYPE_COUNT) {
@@ -165,13 +253,17 @@ static void hci_usb_event_transfer_complete(tuh_xfer_t *xfer) {
     hci_packet_t *packet = (hci_packet_t *)xfer->user_data;
     hci_usb_event_rx_packet = NULL;
 
-    if (xfer->result == XFER_RESULT_SUCCESS) {
-        packet->len = (uint16_t)xfer->actual_len;
-        hci_usb_callbacks->packet_received(packet, hci_usb_callbacks->context);
-    } else {
-        packet->len = 0;
-        fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_EVENT], &packet->item);
+    if (xfer->result == XFER_RESULT_SUCCESS && xfer->actual_len != 0 &&
+        hci_usb_event_collect_transfer(packet, (uint16_t)xfer->actual_len)) {
+        hci_usb_kick();
+        return;
     }
+    if (xfer->result != XFER_RESULT_SUCCESS) {
+        hci_usb_event_collect_reset();
+    }
+
+    packet->len = 0;
+    fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_EVENT], &packet->item);
     hci_usb_kick();
 }
 
@@ -382,6 +474,7 @@ void hci_usb_init(const hci_usb_callbacks_t *callbacks) {
     hci_usb_event_rx_packet = NULL;
     hci_usb_acl_rx_packet = NULL;
     hci_usb_tx_packet = NULL;
+    hci_usb_event_collect_reset();
 
     if (!tuh_init(BOARD_TUH_RHPORT)) {
         printf("Failed to initialize USB host\r\n");
@@ -466,6 +559,7 @@ void tuh_umount_cb(uint8_t daddr) {
 
     hci_usb_controller_active = false;
     hci_usb_daddr = HCI_USB_INVALID_ADDRESS;
+    hci_usb_event_collect_reset();
 
     if (hci_usb_event_rx_packet != NULL) {
         fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_EVENT], &hci_usb_event_rx_packet->item);
