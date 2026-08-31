@@ -183,6 +183,18 @@ static bool hci_usb_controller_usable(void) {
            hci_usb_controller.acl_out_addr != 0;
 }
 
+static void hci_usb_dump_controller_interface(void) {
+    if (!hci_usb_controller_usable()) {
+        return;
+    }
+
+    printf("HCI USB ACL: IN 0x%02x (max packet %u bytes, max receive transfer %u bytes, interval %u), OUT 0x%02x "
+           "(max packet %u bytes, interval %u)\r\n",
+           hci_usb_controller.acl_in_addr, tu_edpt_packet_size(&hci_usb_controller.acl_in_desc),
+           HCI_ACL_BUFFER_SIZE, hci_usb_controller.acl_in_desc.bInterval, hci_usb_controller.acl_out_addr,
+           tu_edpt_packet_size(&hci_usb_controller.acl_out_desc), hci_usb_controller.acl_out_desc.bInterval);
+}
+
 //--------------------------------------------------------------------+
 // Configuration Descriptor
 //--------------------------------------------------------------------+
@@ -247,14 +259,16 @@ static void hci_usb_find_endpoints(tusb_desc_configuration_t const *configuratio
         }
         descriptor = tu_desc_next(descriptor);
     }
+    hci_usb_dump_controller_interface();
 }
 
-static void hci_usb_event_transfer_complete(tuh_xfer_t *xfer) {
+static void hci_usb_packet_in_transfer_complete(tuh_xfer_t *xfer, hci_packet_type_t type,
+                                                hci_usb_packet_collect_t *collect, hci_packet_t **active_packet) {
     hci_packet_t *packet = (hci_packet_t *)xfer->user_data;
-    hci_usb_event_rx_packet = NULL;
+    *active_packet = NULL;
 
     if (xfer->result == XFER_RESULT_SUCCESS && xfer->actual_len != 0 &&
-        hci_usb_event_collect_transfer(packet, (uint16_t)xfer->actual_len)) {
+        hci_usb_packet_collect_transfer(collect, type, packet, (uint16_t)xfer->actual_len)) {
         hci_usb_kick();
         return;
     }
