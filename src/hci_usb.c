@@ -504,7 +504,11 @@ void hci_usb_init(const hci_usb_callbacks_t *callbacks) {
     hci_usb_packet_collect_reset(&hci_usb_event_collect, HCI_PACKET_EVENT);
     hci_usb_packet_collect_reset(&hci_usb_acl_collect, HCI_PACKET_ACL);
 
-    if (!tuh_init(BOARD_TUH_RHPORT)) {
+    tusb_rhport_init_t const rh_init = {
+        .role = TUSB_ROLE_HOST,
+        .speed = TUH_OPT_HIGH_SPEED ? TUSB_SPEED_HIGH : TUSB_SPEED_FULL,
+    };
+    if (!tusb_init(BOARD_TUH_RHPORT, &rh_init)) {
         printf("Failed to initialize USB host\r\n");
         return;
     }
