@@ -365,11 +365,12 @@ static void hci_usb_tx_transfer_complete(tuh_xfer_t *xfer) {
 
 // start incoming transfer for endpoint and packet
 static bool hci_usb_start_transfer_rx(uint8_t endpoint_addr, hci_packet_t * packet) {
+    uint16_t buffer_len = packet->capacity - packet->len;
     tuh_xfer_t xfer = {
         .daddr = hci_usb_daddr,
         .ep_addr = endpoint_addr,
-        .buflen = packet->capacity,
-        .buffer = packet->payload,
+        .buflen = buffer_len,
+        .buffer = &packet->payload[packet->len],
         .complete_cb = hci_usb_event_transfer_complete,
         .user_data = (uintptr_t)packet,
     };
@@ -387,6 +388,7 @@ static void hci_usb_kick_event_rx(void) {
     }
     hci_usb_event_rx_packet = packet;
     if (!hci_usb_start_transfer_rx(hci_usb_controller.event_in_addr, packet)) {
+        // submit transfer failed, return packet to queue
         hci_usb_event_rx_packet = NULL;
         fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_EVENT], &packet->item);
     }
@@ -403,6 +405,7 @@ static void hci_usb_kick_acl_rx(void) {
     }
     hci_usb_acl_rx_packet = packet;
     if (!hci_usb_start_transfer_rx(hci_usb_controller.acl_in_addr, packet)) {
+        // submit transfer failed, return packet to queue
         hci_usb_acl_rx_packet = NULL;
         fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_ACL], &packet->item);
     }
