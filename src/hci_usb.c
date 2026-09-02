@@ -363,26 +363,30 @@ static void hci_usb_tx_transfer_complete(tuh_xfer_t *xfer) {
     hci_usb_kick();
 }
 
-// start next incoming event transfer if controller ready, no outgoing transfer active and packet buffer available
-static void hci_usb_kick_event_rx(void) {
-    if (hci_usb_event_rx_packet != NULL) {
-        return;
-    }
-
-    hci_packet_t *packet = (hci_packet_t *)fifo_dequeue(&hci_usb_rx_fifos[HCI_PACKET_EVENT]);
-    if (packet == NULL) {
-        return;
-    }
+// start incoming transfer for endpoint and packet
+static bool hci_usb_start_transfer_rx(uint8_t endpoint_addr, hci_packet_t * packet) {
     tuh_xfer_t xfer = {
         .daddr = hci_usb_daddr,
-        .ep_addr = hci_usb_controller.event_in_addr,
+        .ep_addr = endpoint_addr,
         .buflen = packet->capacity,
         .buffer = packet->payload,
         .complete_cb = hci_usb_event_transfer_complete,
         .user_data = (uintptr_t)packet,
     };
+    return tuh_edpt_xfer(&xfer);
+}
+
+// start next incoming event transfer if controller ready, no outgoing transfer active and packet buffer available
+static void hci_usb_kick_event_rx(void) {
+    if (hci_usb_event_rx_packet != NULL) {
+        return;
+    }
+    hci_packet_t *packet = (hci_packet_t *)fifo_dequeue(&hci_usb_rx_fifos[HCI_PACKET_EVENT]);
+    if (packet == NULL) {
+        return;
+    }
     hci_usb_event_rx_packet = packet;
-    if (!tuh_edpt_xfer(&xfer)) {
+    if (!hci_usb_start_transfer_rx(hci_usb_controller.event_in_addr, packet)) {
         hci_usb_event_rx_packet = NULL;
         fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_EVENT], &packet->item);
     }
@@ -393,21 +397,12 @@ static void hci_usb_kick_acl_rx(void) {
     if (hci_usb_acl_rx_packet != NULL) {
         return;
     }
-
     hci_packet_t *packet = (hci_packet_t *)fifo_dequeue(&hci_usb_rx_fifos[HCI_PACKET_ACL]);
     if (packet == NULL) {
         return;
     }
-    tuh_xfer_t xfer = {
-        .daddr = hci_usb_daddr,
-        .ep_addr = hci_usb_controller.acl_in_addr,
-        .buflen = packet->capacity,
-        .buffer = packet->payload,
-        .complete_cb = hci_usb_acl_in_transfer_complete,
-        .user_data = (uintptr_t)packet,
-    };
     hci_usb_acl_rx_packet = packet;
-    if (!tuh_edpt_xfer(&xfer)) {
+    if (!hci_usb_start_transfer_rx(hci_usb_controller.acl_in_addr, packet)) {
         hci_usb_acl_rx_packet = NULL;
         fifo_enqueue(&hci_usb_rx_fifos[HCI_PACKET_ACL], &packet->item);
     }
