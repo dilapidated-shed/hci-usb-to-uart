@@ -24,6 +24,28 @@ cmake -S . -B build-pico -G Ninja -DPICO_BOARD=pico
 cmake --build build-pico
 ```
 
+### TinyUSB version and RP2040 USB-host patch
+
+For reliable unplug/re-plug handling, use TinyUSB **v0.21.0** at commit
+`dae3f9a366bfcddbf9dcf1b48d7500286a849539` and apply
+[`patches/tinyusb-0.21.0-rp2040-host-unplug-replug.patch`](patches/tinyusb-0.21.0-rp2040-host-unplug-replug.patch)
+to that TinyUSB checkout:
+
+```sh
+git -C /path/to/tinyusb checkout 0.21.0
+git -C /path/to/tinyusb apply /path/to/hci-usb-to-uart/patches/tinyusb-0.21.0-rp2040-host-unplug-replug.patch
+cmake -S . -B build-pico -G Ninja -DPICO_BOARD=pico \
+    -DPICO_TINYUSB_PATH=/path/to/tinyusb
+cmake --build build-pico
+```
+
+The patch clears stale RP2040 host-controller DPRAM state when a device is
+removed and before reusing the shared non-interrupt endpoint. It is adapted
+from TinyUSB commits `93ff3daa1` and `9ac343a04`. As of 2026-09-01, neither
+correction is present in TinyUSB `master`, so using a newer GitHub checkout by
+itself is not sufficient. Do not apply this version-pinned patch blindly to a
+future TinyUSB revision; drop or refresh it once an upstream fix is available.
+
 The generated firmware is `build-pico/hci-usb-to-uart.uf2`. Put the RP2040
 into BOOTSEL mode and copy this file to its USB mass-storage device, or use
 your preferred debugger/programmer.
