@@ -49,6 +49,7 @@
 #define HCI_USB_SUBCLASS 0x01
 #define HCI_USB_PROTOCOL 0x01
 
+// usb controller info
 typedef struct {
     uint8_t event_in_addr;
     uint8_t acl_in_addr;
@@ -59,16 +60,21 @@ typedef struct {
     tusb_desc_endpoint_t acl_out_desc;
 } hci_usb_controller_t;
 
+// per packet type re-assembly
 typedef struct {
     hci_packet_t *packet;
     uint16_t expected_len;
 } hci_usb_packet_collect_t;
 
+// higher-layer callbacks
 static hci_usb_callbacks_t const *hci_usb_callbacks;
-static hci_usb_controller_t hci_usb_controller;
+
+// USB Device Descriptor
 static tusb_desc_device_t hci_usb_device_descriptor;
 static uint8_t hci_usb_configuration_descriptor[CFG_TUH_ENUMERATION_BUFSIZE];
 
+// active usb controller info
+static hci_usb_controller_t hci_usb_controller;
 static uint8_t hci_usb_candidate_daddr = HCI_USB_INVALID_ADDRESS;
 static uint8_t hci_usb_daddr = HCI_USB_INVALID_ADDRESS;
 static bool hci_usb_initialized;
@@ -91,6 +97,139 @@ static hci_usb_packet_collect_t hci_usb_event_collect;
 static hci_usb_packet_collect_t hci_usb_acl_collect;
 
 static void hci_usb_kick(void);
+
+//--------------------------------------------------------------------+
+// Helper
+//--------------------------------------------------------------------+
+
+static void hci_usb_dump_controller_interface(void) {
+    printf("HCI USB configuration:\n");
+    printf("  Command: 0x00\n");
+    printf("  Event:   0x%02x (transfer size %u)\n", hci_usb_controller.event_in_addr, tu_edpt_packet_size(&hci_usb_controller.event_in_desc));
+    printf("  ACL Out: 0x%02x (transfer size %u)\n", hci_usb_controller.acl_out_addr,  tu_edpt_packet_size(&hci_usb_controller.acl_out_desc));
+    printf("  ACL  In: 0x%02x (transfer size %u)\n", hci_usb_controller.acl_in_addr,   tu_edpt_packet_size(&hci_usb_controller.acl_in_desc));
+}
+
+//--------------------------------------------------------------------+
+// Configuration Descriptor
+//--------------------------------------------------------------------+
+
+static void hci_usb_find_endpoints(tusb_desc_configuration_t const *configuration) {
+    uint8_t const *descriptor_end = (uint8_t const *)configuration + tu_le16toh(configuration->wTotalLength);
+    uint8_t const *descriptor = tu_desc_next(configuration);
+    uint8_t interface_number = HCI_USB_INVALID_ADDRESS;
+    bool hci_interface = false;
+
+    // Reset endpoint information before parsing the configuration.
+    memset(&hci_usb_controller, 0, sizeof(hci_usb_controller));
+    hci_usb_controller.hci_interface_number = HCI_USB_INVALID_ADDRESS;
+
+    // Parse each interface and its endpoints.
+    while (descriptor < descriptor_end) {
+        uint8_t const descriptor_length = tu_desc_len(descriptor);
+        if (descriptor_length == 0) {
+            break;
+        }
+
+        switch (tu_desc_type(descriptor)) {
+            case TUSB_DESC_INTERFACE: {
+                tusb_desc_interface_t const *interface = (tusb_desc_interface_t const *)descriptor;
+                interface_number = interface->bInterfaceNumber;
+                hci_interface = interface->bAlternateSetting == 0 && interface->bInterfaceClass == HCI_USB_CLASS &&
+                                interface->bInterfaceSubClass == HCI_USB_SUBCLASS &&
+                                interface->bInterfaceProtocol == HCI_USB_PROTOCOL;
+                if (hci_interface) {
+                    hci_usb_controller.hci_interface_number = interface_number;
+                }
+                break;
+            }
+
+            case TUSB_DESC_ENDPOINT: {
+                tusb_desc_endpoint_t const *endpoint = (tusb_desc_endpoint_t const *)descriptor;
+                if (!hci_interface || interface_number != hci_usb_controller.hci_interface_number) {
+                    break;
+                }
+
+                // Interrupt IN carries HCI Events.
+                if (tu_edpt_dir(endpoint->bEndpointAddress) == TUSB_DIR_IN &&
+                    endpoint->bmAttributes.xfer == TUSB_XFER_INTERRUPT) {
+                    hci_usb_controller.event_in_addr = endpoint->bEndpointAddress;
+                    hci_usb_controller.event_in_desc = *endpoint;
+                    // Bulk IN carries HCI ACL data from the controller.
+                } else if (tu_edpt_dir(endpoint->bEndpointAddress) == TUSB_DIR_IN &&
+                           endpoint->bmAttributes.xfer == TUSB_XFER_BULK) {
+                    hci_usb_controller.acl_in_addr = endpoint->bEndpointAddress;
+                    hci_usb_controller.acl_in_desc = *endpoint;
+                    // Bulk OUT carries HCI ACL data to the controller.
+                } else if (tu_edpt_dir(endpoint->bEndpointAddress) == TUSB_DIR_OUT &&
+                           endpoint->bmAttributes.xfer == TUSB_XFER_BULK) {
+                    hci_usb_controller.acl_out_addr = endpoint->bEndpointAddress;
+                    hci_usb_controller.acl_out_desc = *endpoint;
+                }
+                break;
+            }
+
+            default:
+                break;
+        }
+        descriptor = tu_desc_next(descriptor);
+    }
+}
+
+static bool hci_usb_controller_usable(void) {
+    return hci_usb_controller.hci_interface_number != HCI_USB_INVALID_ADDRESS &&
+           hci_usb_controller.event_in_addr != 0 && hci_usb_controller.acl_in_addr != 0 &&
+           hci_usb_controller.acl_out_addr != 0;
+}
+
+static void hci_usb_handle_device_descriptor(tuh_xfer_t *xfer) {
+    if (xfer->result != XFER_RESULT_SUCCESS) {
+        hci_usb_candidate_daddr = HCI_USB_INVALID_ADDRESS;
+        return;
+    }
+
+    // Get the fixed-size configuration header first; wTotalLength gives the
+    // full descriptor size.
+    tusb_desc_configuration_t configuration_header;
+    if (tuh_descriptor_get_configuration_sync(xfer->daddr, 0, &configuration_header, sizeof(configuration_header)) !=
+        XFER_RESULT_SUCCESS) {
+        hci_usb_candidate_daddr = HCI_USB_INVALID_ADDRESS;
+        return;
+    }
+
+    uint16_t const configuration_length = tu_le16toh(configuration_header.wTotalLength);
+    if (configuration_length < sizeof(configuration_header) ||
+        configuration_length > sizeof(hci_usb_configuration_descriptor) ||
+        tuh_descriptor_get_configuration_sync(xfer->daddr, 0, hci_usb_configuration_descriptor, configuration_length) !=
+            XFER_RESULT_SUCCESS) {
+        hci_usb_candidate_daddr = HCI_USB_INVALID_ADDRESS;
+        return;
+    }
+
+    // Fetch only the validated full descriptor length, then detect Bluetooth
+    // endpoints belonging to the Bluetooth HCI interface.
+    hci_usb_find_endpoints((tusb_desc_configuration_t const *)hci_usb_configuration_descriptor);
+    if (!hci_usb_controller_usable() || !tuh_edpt_open(xfer->daddr, &hci_usb_controller.event_in_desc) ||
+        !tuh_edpt_open(xfer->daddr, &hci_usb_controller.acl_in_desc) ||
+        !tuh_edpt_open(xfer->daddr, &hci_usb_controller.acl_out_desc)) {
+        hci_usb_candidate_daddr = HCI_USB_INVALID_ADDRESS;
+        return;
+    }
+
+    // Opened Event and ACL endpoints are now ready for packet buffers.
+    hci_usb_daddr = xfer->daddr;
+    hci_usb_candidate_daddr = HCI_USB_INVALID_ADDRESS;
+    hci_usb_controller_active = true;
+    hci_usb_callbacks->controller_mounted(hci_usb_callbacks->context);
+    hci_usb_kick();
+
+    // Dump config
+    hci_usb_dump_controller_interface();
+}
+
+//--------------------------------------------------------------------+
+// Packet re-assembly
+//--------------------------------------------------------------------+
 
 static uint16_t hci_usb_packet_expected_len(hci_packet_type_t type, uint8_t const *header) {
     switch (type) {
@@ -189,97 +328,6 @@ static bool hci_usb_packet_collect_transfer(hci_usb_packet_collect_t *collect, h
     return false;
 }
 
-static fifo_t *hci_usb_rx_fifo_for_type(hci_packet_type_t type) {
-    if (type < HCI_PACKET_ACL || type >= HCI_PACKET_TYPE_COUNT) {
-        return NULL;
-    }
-    return &hci_usb_rx_fifos[type];
-}
-
-static bool hci_usb_controller_usable(void) {
-    return hci_usb_controller.hci_interface_number != HCI_USB_INVALID_ADDRESS &&
-           hci_usb_controller.event_in_addr != 0 && hci_usb_controller.acl_in_addr != 0 &&
-           hci_usb_controller.acl_out_addr != 0;
-}
-
-static void hci_usb_dump_controller_interface(void) {
-    if (!hci_usb_controller_usable()) {
-        return;
-    }
-    printf("HCI USB configuration:\n");
-    printf("  Command: 0x00\n");
-    printf("  Event:   0x%02x (transfer size %u)\n", hci_usb_controller.event_in_addr, tu_edpt_packet_size(&hci_usb_controller.event_in_desc));
-    printf("  ACL Out: 0x%02x (transfer size %u)\n", hci_usb_controller.acl_out_addr,  tu_edpt_packet_size(&hci_usb_controller.acl_out_desc));
-    printf("  ACL  In: 0x%02x (transfer size %u)\n", hci_usb_controller.acl_in_addr,   tu_edpt_packet_size(&hci_usb_controller.acl_in_desc));
-}
-
-//--------------------------------------------------------------------+
-// Configuration Descriptor
-//--------------------------------------------------------------------+
-
-static void hci_usb_find_endpoints(tusb_desc_configuration_t const *configuration) {
-    uint8_t const *descriptor_end = (uint8_t const *)configuration + tu_le16toh(configuration->wTotalLength);
-    uint8_t const *descriptor = tu_desc_next(configuration);
-    uint8_t interface_number = HCI_USB_INVALID_ADDRESS;
-    bool hci_interface = false;
-
-    // Reset endpoint information before parsing the configuration.
-    memset(&hci_usb_controller, 0, sizeof(hci_usb_controller));
-    hci_usb_controller.hci_interface_number = HCI_USB_INVALID_ADDRESS;
-
-    // Parse each interface and its endpoints.
-    while (descriptor < descriptor_end) {
-        uint8_t const descriptor_length = tu_desc_len(descriptor);
-        if (descriptor_length == 0) {
-            break;
-        }
-
-        switch (tu_desc_type(descriptor)) {
-            case TUSB_DESC_INTERFACE: {
-                tusb_desc_interface_t const *interface = (tusb_desc_interface_t const *)descriptor;
-                interface_number = interface->bInterfaceNumber;
-                hci_interface = interface->bAlternateSetting == 0 && interface->bInterfaceClass == HCI_USB_CLASS &&
-                                interface->bInterfaceSubClass == HCI_USB_SUBCLASS &&
-                                interface->bInterfaceProtocol == HCI_USB_PROTOCOL;
-                if (hci_interface) {
-                    hci_usb_controller.hci_interface_number = interface_number;
-                }
-                break;
-            }
-
-            case TUSB_DESC_ENDPOINT: {
-                tusb_desc_endpoint_t const *endpoint = (tusb_desc_endpoint_t const *)descriptor;
-                if (!hci_interface || interface_number != hci_usb_controller.hci_interface_number) {
-                    break;
-                }
-
-                // Interrupt IN carries HCI Events.
-                if (tu_edpt_dir(endpoint->bEndpointAddress) == TUSB_DIR_IN &&
-                    endpoint->bmAttributes.xfer == TUSB_XFER_INTERRUPT) {
-                    hci_usb_controller.event_in_addr = endpoint->bEndpointAddress;
-                    hci_usb_controller.event_in_desc = *endpoint;
-                    // Bulk IN carries HCI ACL data from the controller.
-                } else if (tu_edpt_dir(endpoint->bEndpointAddress) == TUSB_DIR_IN &&
-                           endpoint->bmAttributes.xfer == TUSB_XFER_BULK) {
-                    hci_usb_controller.acl_in_addr = endpoint->bEndpointAddress;
-                    hci_usb_controller.acl_in_desc = *endpoint;
-                    // Bulk OUT carries HCI ACL data to the controller.
-                } else if (tu_edpt_dir(endpoint->bEndpointAddress) == TUSB_DIR_OUT &&
-                           endpoint->bmAttributes.xfer == TUSB_XFER_BULK) {
-                    hci_usb_controller.acl_out_addr = endpoint->bEndpointAddress;
-                    hci_usb_controller.acl_out_desc = *endpoint;
-                }
-                break;
-            }
-
-            default:
-                break;
-        }
-        descriptor = tu_desc_next(descriptor);
-    }
-    hci_usb_dump_controller_interface();
-}
-
 static void hci_usb_packet_in_transfer_complete(tuh_xfer_t *xfer, hci_packet_type_t type,
                                                 hci_usb_packet_collect_t *collect, hci_packet_t **active_packet) {
     hci_packet_t *packet = (hci_packet_t *)xfer->user_data;
@@ -315,8 +363,9 @@ static void hci_usb_tx_transfer_complete(tuh_xfer_t *xfer) {
     hci_usb_kick();
 }
 
+// start next incoming event transfer if controller ready, no outgoing transfer active and packet buffer available
 static void hci_usb_kick_event_rx(void) {
-    if (!hci_usb_controller_active || hci_usb_event_rx_packet != NULL) {
+    if (hci_usb_event_rx_packet != NULL) {
         return;
     }
 
@@ -339,8 +388,9 @@ static void hci_usb_kick_event_rx(void) {
     }
 }
 
+// start next incoming acl transfer if controller ready, no outgoing transfer active and packet buffer available
 static void hci_usb_kick_acl_rx(void) {
-    if (!hci_usb_controller_active || hci_usb_acl_rx_packet != NULL) {
+    if (hci_usb_acl_rx_packet != NULL) {
         return;
     }
 
@@ -363,8 +413,9 @@ static void hci_usb_kick_acl_rx(void) {
     }
 }
 
+// start next outgoing transfer if no outgoing transfer active and next packet ready
 static void hci_usb_kick_tx(void) {
-    if (!hci_usb_controller_active || hci_usb_tx_packet != NULL) {
+    if (hci_usb_tx_packet != NULL) {
         return;
     }
 
@@ -423,60 +474,15 @@ static void hci_usb_kick_tx(void) {
     hci_usb_callbacks->packet_sent(packet, status, hci_usb_callbacks->context);
 }
 
+// start new incoming and outgoing transfers
 static void hci_usb_kick(void) {
+    if (!hci_usb_controller_active) {
+        return;
+    }
+
     hci_usb_kick_event_rx();
     hci_usb_kick_acl_rx();
     hci_usb_kick_tx();
-}
-
-static void hci_usb_handle_device_descriptor(tuh_xfer_t *xfer) {
-    if (xfer->result != XFER_RESULT_SUCCESS) {
-        hci_usb_candidate_daddr = HCI_USB_INVALID_ADDRESS;
-        return;
-    }
-
-    // Get the fixed-size configuration header first; wTotalLength gives the
-    // full descriptor size.
-    tusb_desc_configuration_t configuration_header;
-    if (tuh_descriptor_get_configuration_sync(xfer->daddr, 0, &configuration_header, sizeof(configuration_header)) !=
-        XFER_RESULT_SUCCESS) {
-        hci_usb_candidate_daddr = HCI_USB_INVALID_ADDRESS;
-        return;
-    }
-
-    uint16_t const configuration_length = tu_le16toh(configuration_header.wTotalLength);
-    if (configuration_length < sizeof(configuration_header) ||
-        configuration_length > sizeof(hci_usb_configuration_descriptor) ||
-        tuh_descriptor_get_configuration_sync(xfer->daddr, 0, hci_usb_configuration_descriptor, configuration_length) !=
-            XFER_RESULT_SUCCESS) {
-        hci_usb_candidate_daddr = HCI_USB_INVALID_ADDRESS;
-        return;
-    }
-
-    // Fetch only the validated full descriptor length, then detect Bluetooth
-    // endpoints belonging to the Bluetooth HCI interface.
-    hci_usb_find_endpoints((tusb_desc_configuration_t const *)hci_usb_configuration_descriptor);
-    if (!hci_usb_controller_usable() || !tuh_edpt_open(xfer->daddr, &hci_usb_controller.event_in_desc) ||
-        !tuh_edpt_open(xfer->daddr, &hci_usb_controller.acl_in_desc) ||
-        !tuh_edpt_open(xfer->daddr, &hci_usb_controller.acl_out_desc)) {
-        hci_usb_candidate_daddr = HCI_USB_INVALID_ADDRESS;
-        return;
-    }
-
-    // Opened Event and ACL endpoints are now ready for packet buffers.
-    hci_usb_daddr = xfer->daddr;
-    hci_usb_candidate_daddr = HCI_USB_INVALID_ADDRESS;
-    hci_usb_controller_active = true;
-    hci_usb_callbacks->controller_mounted(hci_usb_callbacks->context);
-    hci_usb_kick();
-}
-
-static void hci_usb_cancel_fifo(fifo_t *fifo) {
-    hci_packet_t *packet;
-    while ((packet = (hci_packet_t *)fifo_dequeue(fifo)) != NULL) {
-        hci_usb_status_t status = HCI_USB_STATUS_CANCELLED;
-        hci_usb_callbacks->packet_sent(packet, status, hci_usb_callbacks->context);
-    }
 }
 
 void hci_usb_init(const hci_usb_callbacks_t *callbacks) {
@@ -518,14 +524,13 @@ void hci_usb_add_packet(hci_packet_t *packet) {
     if (!hci_usb_initialized || packet == NULL || packet->capacity == 0) {
         return;
     }
-
-    fifo_t *fifo = hci_usb_rx_fifo_for_type(packet->type);
-    if (fifo == NULL) {
+    hci_packet_type_t type = packet->type;
+    if (type < HCI_PACKET_ACL || type >= HCI_PACKET_TYPE_COUNT) {
         return;
     }
 
     packet->len = 0;
-    fifo_enqueue(fifo, &packet->item);
+    fifo_enqueue(&hci_usb_rx_fifos[type], &packet->item);
     hci_usb_kick();
 }
 
@@ -607,7 +612,11 @@ void tuh_umount_cb(uint8_t daddr) {
         hci_usb_callbacks->packet_sent(packet, status, hci_usb_callbacks->context);
         hci_usb_tx_packet = NULL;
     }
-    hci_usb_cancel_fifo(&hci_usb_tx_fifo);
+    hci_packet_t *packet;
+    while ((packet = (hci_packet_t *)fifo_dequeue(&hci_usb_tx_fifo)) != NULL) {
+        hci_usb_status_t status = HCI_USB_STATUS_CANCELLED;
+        hci_usb_callbacks->packet_sent(packet, status, hci_usb_callbacks->context);
+    }
 
     hci_usb_callbacks->controller_unmounted(hci_usb_callbacks->context);
 }
