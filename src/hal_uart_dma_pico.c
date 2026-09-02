@@ -75,7 +75,6 @@ static void hal_uart_dma_complete(void) {
 }
 
 static void hal_uart_dma_flush_rx(void) {
-    printf("flush_rx\r\n");
     while (uart_is_readable(HAL_UART_ID)) {
         (void)uart_getc(HAL_UART_ID);
     }
@@ -90,8 +89,6 @@ static void hal_uart_dma_configure_uart_pins(void) {
 }
 
 void hal_uart_dma_init(void) {
-    printf("hal_uart_dma_init\r\n");
-
     // Set up our UART with a basic baud rate.
     uart_init(HAL_UART_ID, HAL_UART_BAUD_RATE);
 
