@@ -206,12 +206,11 @@ static void hci_usb_dump_controller_interface(void) {
     if (!hci_usb_controller_usable()) {
         return;
     }
-
-    printf("HCI USB ACL: IN 0x%02x (max packet %u bytes, max receive transfer %u bytes, interval %u), OUT 0x%02x "
-           "(max packet %u bytes, interval %u)\r\n",
-           hci_usb_controller.acl_in_addr, tu_edpt_packet_size(&hci_usb_controller.acl_in_desc),
-           HCI_ACL_BUFFER_SIZE, hci_usb_controller.acl_in_desc.bInterval, hci_usb_controller.acl_out_addr,
-           tu_edpt_packet_size(&hci_usb_controller.acl_out_desc), hci_usb_controller.acl_out_desc.bInterval);
+    printf("HCI USB configuration:\n");
+    printf("  Command: 0x00\n");
+    printf("  Event:   0x%02x (transfer size %u)\n", hci_usb_controller.event_in_addr, tu_edpt_packet_size(&hci_usb_controller.event_in_desc));
+    printf("  ACL Out: 0x%02x (transfer size %u)\n", hci_usb_controller.acl_out_addr,  tu_edpt_packet_size(&hci_usb_controller.acl_out_desc));
+    printf("  ACL  In: 0x%02x (transfer size %u)\n", hci_usb_controller.acl_in_addr,   tu_edpt_packet_size(&hci_usb_controller.acl_in_desc));
 }
 
 //--------------------------------------------------------------------+
