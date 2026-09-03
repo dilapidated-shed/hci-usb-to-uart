@@ -62,6 +62,15 @@ HCI_UART_BUFFER
 HCI_USB_BUFFER
 #undef X
 
+// This is bridge-owned rather than part of the USB event receive pool. It
+// lets a disconnect notification be queued even if all USB event buffers are
+// currently waiting for UART transmission to finish.
+static HCI_PACKET_STORAGE(hci_hardware_error_event, HCI_EVENT_HEADER_SIZE + 1);
+
+static bool hci_usb_has_sent_packet;
+static bool hci_hardware_error_pending;
+static bool hci_hardware_error_in_flight;
+
 // helper
 #ifdef ENABLE_HCI_DUMP
 static void hci_bridge_dump_packet(const hci_packet_t *packet, bool incoming) {
@@ -109,6 +118,25 @@ static void hci_bridge_dump_packet(const hci_packet_t *packet, bool incoming) {
 #endif
 
 // HCI USB logic
+static void hci_uart_try_send_hardware_error(void) {
+    if (!hci_hardware_error_pending || hci_hardware_error_in_flight) {
+        return;
+    }
+
+    hci_packet_t *packet = HCI_PACKET_FROM_STORAGE(hci_hardware_error_event);
+    packet->type = HCI_PACKET_EVENT;
+    packet->capacity = HCI_EVENT_HEADER_SIZE + 1;
+    packet->payload[0] = 0x10; // Hardware Error event
+    packet->payload[1] = 1;
+    packet->payload[2] = 0x00; // bridge-specific hardware error code
+    packet->len = HCI_EVENT_HEADER_SIZE + 1;
+
+    if (hci_uart_send_packet(packet)) {
+        hci_hardware_error_pending = false;
+        hci_hardware_error_in_flight = true;
+    }
+}
+
 static void hci_bridge_patch_local_version_information(hci_packet_t *packet) {
     enum {
         HCI_EVENT_COMMAND_COMPLETE = 0x0e,
@@ -136,12 +164,18 @@ static void hci_bridge_patch_local_version_information(hci_packet_t *packet) {
 
 static void hci_usb_controller_mounted(void *context) {
     (void)context;
+    hci_usb_has_sent_packet = false;
     printf("Bluetooth controller mounted\r\n");
 }
 
 static void hci_usb_controller_unmounted(void *context) {
     (void)context;
     printf("Bluetooth controller unmounted\r\n");
+    if (hci_usb_has_sent_packet) {
+        hci_usb_has_sent_packet = false;
+        hci_hardware_error_pending = true;
+        hci_uart_try_send_hardware_error();
+    }
 }
 
 static void hci_usb_packet_received(hci_packet_t *packet, void *context) {
@@ -156,7 +190,9 @@ static void hci_usb_packet_received(hci_packet_t *packet, void *context) {
 
 static void hci_usb_packet_sent(hci_packet_t *packet, hci_usb_status_t status, void *context) {
     (void)context;
-    (void)status;
+    if (status == HCI_USB_STATUS_SUCCESS) {
+        hci_usb_has_sent_packet = true;
+    }
     // free packet
     hci_uart_add_packet(packet);
 }
@@ -193,6 +229,11 @@ static void hci_uart_packet_received(hci_packet_t *packet, void *context) {
 
 static void hci_uart_packet_sent(hci_packet_t *packet, void *context) {
     (void)context;
+    if (packet == HCI_PACKET_FROM_STORAGE(hci_hardware_error_event)) {
+        hci_hardware_error_in_flight = false;
+        hci_uart_try_send_hardware_error();
+        return;
+    }
     // free packet
     hci_usb_add_packet(packet);
 }
