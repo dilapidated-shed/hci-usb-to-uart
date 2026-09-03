@@ -93,7 +93,8 @@ static hci_packet_t *hci_usb_tx_packet;
 static hci_usb_packet_transfer_t hci_usb_acl_transfer;
 static hci_usb_packet_transfer_t hci_usb_event_transfer;
 
-static void hci_usb_kick(void);
+// prototypes
+static void hci_usb_run(void);
 
 //--------------------------------------------------------------------+
 // Helper
@@ -218,7 +219,7 @@ static void hci_usb_handle_device_descriptor(tuh_xfer_t *xfer) {
     hci_usb_candidate_daddr = HCI_USB_INVALID_ADDRESS;
     hci_usb_controller_active = true;
     hci_usb_callbacks->controller_mounted(hci_usb_callbacks->context);
-    hci_usb_kick();
+    hci_usb_run();
 
     // Dump config
     hci_usb_dump_controller_interface();
@@ -269,7 +270,7 @@ static void hci_usb_packet_in_transfer_complete(tuh_xfer_t *xfer) {
     }
 
     // re-start transfer if possible
-    hci_usb_kick();
+    hci_usb_run();
 }
 
 // start next incoming event transfer if controller ready, no outgoing transfer active and packet buffer available
@@ -314,7 +315,7 @@ static void hci_usb_tx_transfer_complete(tuh_xfer_t *xfer) {
     hci_usb_tx_packet = NULL;
     hci_usb_status_t status = xfer->result == XFER_RESULT_SUCCESS ? HCI_USB_STATUS_SUCCESS : HCI_USB_STATUS_FAILED;
     hci_usb_callbacks->packet_sent(packet, status, hci_usb_callbacks->context);
-    hci_usb_kick();
+    hci_usb_run();
 }
 
 // start next outgoing transfer if no outgoing transfer active and next packet ready
@@ -382,9 +383,8 @@ static void hci_usb_kick_tx(void) {
 //--------------------------------------------------------------------+
 // Main
 //--------------------------------------------------------------------+
-
-// start new incoming and outgoing transfers
-static void hci_usb_kick(void) {
+// our tasks
+static void hci_usb_run(void) {
     if (!hci_usb_controller_active) {
         return;
     }
@@ -438,7 +438,7 @@ void hci_usb_add_packet(hci_packet_t *packet) {
 
     packet->len = 0;
     fifo_enqueue(&hci_usb_rx_fifos[type], &packet->item);
-    hci_usb_kick();
+    hci_usb_run();
 }
 
 bool hci_usb_send_packet(hci_packet_t *packet) {
@@ -459,7 +459,7 @@ bool hci_usb_send_packet(hci_packet_t *packet) {
     }
 
     fifo_enqueue(&hci_usb_tx_fifo, &packet->item);
-    hci_usb_kick();
+    hci_usb_run();
     return true;
 }
 
@@ -470,8 +470,8 @@ void hci_usb_task(void) {
     // TinyUSB host task.
     tuh_task();
 
-    // Try to restart transfer that failed earlier unexpectedly
-    hci_usb_kick();
+    // Out tasks, e.g. try to restart transfer that failed earlier unexpectedly
+    hci_usb_run();
 }
 
 // Invoked when a device is mounted (configured).
